@@ -66,6 +66,6 @@ if __name__ == "__main__":
     metadata = {
         "dataset": DATASET,
         "training": collect("train", root / "training", 120, False),
-        "holdout": collect("test", root / "holdout", 40, True),
+        "holdout": collect("validation", root / "holdout", 40, True),
     }
     (root / "sampling.json").write_text(json.dumps(metadata, indent=2) + "\n")
