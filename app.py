@@ -17,11 +17,13 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel, Field
+import psycopg
 
 from imaging import analyze, classify
 from reliability import evaluate
 
 ROOT = Path(__file__).resolve().parent
+DATABASE_URL = os.getenv("DATABASE_URL")
 DB = Path(os.getenv("EVALOPS_DB", ROOT / "evalops.sqlite3"))
 MODEL = Path(os.getenv("EVALOPS_MODEL", ROOT / "models" / "tiny-genimage-baseline.json"))
 ORIGIN = os.getenv("EVALOPS_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
@@ -34,6 +36,17 @@ PASSWORD_WORKERS = BoundedSemaphore(2)
 
 @contextmanager
 def database():
+    if DATABASE_URL:
+        from psycopg.rows import dict_row
+
+        connection = psycopg.connect(DATABASE_URL, row_factory=dict_row)
+        try:
+            with connection:
+                yield PostgresConnection(connection)
+        finally:
+            connection.close()
+        return
+
     connection = sqlite3.connect(DB, timeout=5)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys=ON")
@@ -44,10 +57,53 @@ def database():
         connection.close()
 
 
+class PostgresConnection:
+    """Small adapter keeping the existing parameterized SQL readable."""
+
+    is_postgres = True
+
+    def __init__(self, connection):
+        self.connection = connection
+
+    def execute(self, query, parameters=()):
+        query = query.replace("?", "%s")
+        return self.connection.execute(query, parameters)
+
+    def executemany(self, query, parameters):
+        return self.connection.executemany(query.replace("?", "%s"), parameters)
+
+    def executescript(self, script):
+        return self.connection.execute(script)
+
+
+def insert_id(db, query, parameters):
+    if getattr(db, "is_postgres", False):
+        return db.execute(query + " RETURNING id", parameters).fetchone()["id"]
+    return db.execute(query, parameters).lastrowid
+
+
 @asynccontextmanager
 async def lifespan(_app):
     with database() as db:
-        db.executescript("""
+        if getattr(db, "is_postgres", False):
+            db.executescript("""
+            CREATE TABLE IF NOT EXISTS users (
+              id BIGSERIAL PRIMARY KEY, email TEXT NOT NULL UNIQUE,
+              salt BYTEA NOT NULL, password_hash BYTEA NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS sessions (
+              digest TEXT PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id),
+              expires BIGINT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS runs (
+              id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id),
+              kind TEXT NOT NULL, title TEXT NOT NULL, result TEXT NOT NULL,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS runs_by_user ON runs(user_id, id DESC);
+            """)
+        else:
+            db.executescript("""
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS users (
               id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE,
@@ -63,7 +119,7 @@ async def lifespan(_app):
               created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
             );
             CREATE INDEX IF NOT EXISTS runs_by_user ON runs(user_id, id DESC);
-        """)
+            """)
     yield
 
 
@@ -144,9 +200,9 @@ def signup(credentials: Credentials, response: Response):
     digest = password_hash(credentials.password, salt)
     with database() as db:
         try:
-            user_id = db.execute("INSERT INTO users (email, salt, password_hash) VALUES (?, ?, ?)",
-                                 (email, salt, digest)).lastrowid
-        except sqlite3.IntegrityError:
+            user_id = insert_id(db, "INSERT INTO users (email, salt, password_hash) VALUES (?, ?, ?)",
+                                (email, salt, digest))
+        except (sqlite3.IntegrityError, psycopg.errors.UniqueViolation):
             raise HTTPException(409, "This email already has an account.")
         start_session(db, response, user_id)
     return {"email": email, "agent_configured": bool(os.getenv("EVALOPS_AGENT_URL"))}
@@ -198,8 +254,8 @@ def save_run(user_id, kind, title, result):
                     "regressions": [case["title"] for case in result["cases"]
                                     if previous.get(case["title"]) == "Pass" and case["outcome"] != "Pass"],
                 }
-        run_id = db.execute("INSERT INTO runs (user_id, kind, title, result) VALUES (?, ?, ?, ?)",
-                            (user_id, kind, title, json.dumps(result))).lastrowid
+        run_id = insert_id(db, "INSERT INTO runs (user_id, kind, title, result) VALUES (?, ?, ?, ?)",
+                           (user_id, kind, title, json.dumps(result)))
     return {"id": run_id, **result}
 
 
