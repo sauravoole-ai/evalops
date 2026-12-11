@@ -1,6 +1,6 @@
 # EvalOps
 
-A compact ECE Stage‑1 diagnostics workspace for agent behavior and image provenance signals. FastAPI serves a responsive interface and the API from one process. SQLite stores accounts, expiring sessions, and user-scoped diagnostic results.
+A compact ECE Stage‑1 diagnostics workspace for agent behavior and image provenance signals. FastAPI serves a responsive interface and the API from one process. Locally, SQLite stores accounts, expiring sessions, and user-scoped diagnostic results. Set `DATABASE_URL` to use PostgreSQL in a hosted deployment.
 
 ## Start the demo
 
@@ -50,4 +50,4 @@ python -m unittest discover -s tests -v
 node --check static/app.js
 ```
 
-Local defaults are suitable for the Stage‑1 demo. For HTTPS hosting, set **EVALOPS_ORIGIN** to the external origin and **EVALOPS_DB** to a path on persistent storage. Set **EVALOPS_MODEL** if weights are stored elsewhere. Use a private deployment or access gateway for the demo. This version does not implement email verification, account recovery, or public signup rate limits.
+Local defaults are suitable for the Stage‑1 demo. For HTTPS hosting, set **EVALOPS_ORIGIN** to the external origin and **DATABASE_URL** to the PostgreSQL connection string. Set **EVALOPS_MODEL** if weights are stored elsewhere. Use a private deployment or access gateway for the demo. This version does not implement email verification, account recovery, or public signup rate limits.
