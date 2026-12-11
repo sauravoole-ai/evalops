@@ -1,2 +1,51 @@
-# evalops
-EvalOps — agent reliability and image signal analysis for ECE Project Stage 1.
+# EvalOps
+
+A compact ECE Stage‑1 diagnostics workspace for agent behavior and image provenance signals. FastAPI serves a responsive interface and the API from one process. SQLite stores accounts, expiring sessions, and user-scoped diagnostic results.
+
+## Start the demo
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m uvicorn app:app
+```
+
+Open http://127.0.0.1:8000 and create a demo account with a password at least ten characters long. Evaluate the **Reference demo**, then the **Regression demo**. The scripted versions pass 12 and 8 checks, respectively. Results list the prompt, expected output, actual output, and outcome for each case. The four dimensions are grounding, instruction following, uncertainty, and conversation context. Run history is scoped to the signed-in account.
+
+Upload up to five JPEG, PNG, or WebP images to see frequency-band energy and high-pass residual measurements. The app saves the metrics and displayed result, without retaining the image bytes. Treat unverified software tags as separate evidence.
+
+## Evaluate an actual agent
+
+Set **EVALOPS_AGENT_URL** on the server to a trusted inventory assistant or adapter. **EVALOPS_AGENT_TOKEN** optionally adds a bearer credential. EvalOps sends a POST with `{"messages":["first user turn","optional follow-up"]}` and expects `{"reply":"answer"}`. The adapter should process each case in a fresh conversation, use the earlier turns as context, and return the final answer. Use this seed inventory:
+
+| Product code | Product | Price | Stock |
+| --- | --- | ---: | ---: |
+| A17 | Cotton bag | 600 | 12 |
+| B42 | Second item | 850 | 7 |
+
+The suite expects exact outputs for this controlled contract, including `UNKNOWN` for missing facts, plain numbers for stock and price, and valid JSON for the structured case. Pass rate measures these specific behaviors. For a different domain, update the prompts and expected responses in `reliability.py`.
+
+## ECE method and image classifier
+
+The image pipeline crops at native pixel resolution, converts to luminance, removes the DC mean, applies a Hann window, and computes a 2‑D FFT. It summarizes the radial energy distribution and measures high-pass residuals using spatial second differences. A logistic classifier can combine the spectral and residual features. Low and high decision thresholds create an explicit inconclusive range. Scores are raw model scores and require calibration before interpreting them as probabilities.
+
+Prepare training and holdout directories, each with `camera/` and `generated/` subdirectories. Keep generators and camera sources disjoint across the two sets, match content and compression distributions, and group edited versions of each original image together. Compare raw-image performance and coverage with a separately recompressed holdout. The trainer checks identical files across splits and reports balanced accuracy, a confusion matrix, and coverage.
+
+```bash
+python -m pip install -r requirements-train.txt
+python train.py datasets/training datasets/holdout
+```
+
+A classification-ready model requires real labeled data and evaluation. The app computes signal measurements and abstains when a trained model is absent. The repository ships no dataset, trained weights, or benchmark claims.
+
+References: [Any-Resolution AI-Generated Image Detection by Spectral Learning](https://openaccess.thecvf.com/content/CVPR2025/html/Karageorgiou_Any-Resolution_AI-Generated_Image_Detection_by_Spectral_Learning_CVPR_2025_paper.html)
+
+## Repository checks
+
+```bash
+python -m unittest discover -s tests -v
+node --check static/app.js
+```
+
+Local defaults are suitable for the Stage‑1 demo. For HTTPS hosting, set **EVALOPS_ORIGIN** to the external origin and **EVALOPS_DB** to a path on persistent storage. Set **EVALOPS_MODEL** if weights are stored elsewhere. Use a private deployment or access gateway for the demo. This version does not implement email verification, account recovery, or public signup rate limits.
