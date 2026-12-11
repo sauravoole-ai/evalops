@@ -15,8 +15,8 @@
   </header>
   <main>
     <section class="intro">
-      <div><p class="eyebrow">ECE PROJECT · STAGE 1</p><h1>Measure AI reliability.</h1>
-      <p class="lede">Evaluate an agent’s behavior and inspect images for evidence of AI generation.</p></div>
+      <div><h1>Check AI before you rely on it.</h1>
+      <p class="lede">Test an AI app’s answers or examine an image for signs of AI generation.</p></div>
       <div class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     </section>
     <section id="auth" class="panel auth">
@@ -31,30 +31,54 @@
     </section>
     <section id="workspace" hidden>
       <nav class="tabs" aria-label="Diagnostics workspace">
-        <button data-panel="agent" aria-pressed="true">Agent reliability</button>
-        <button data-panel="image" aria-pressed="false">Image analysis</button>
+        <button data-panel="agent" aria-pressed="true">Test an AI app</button>
+        <button data-panel="image" aria-pressed="false">Check an image</button>
         <button data-panel="history" aria-pressed="false">Run history</button>
       </nav>
       <section data-view="agent" class="panel diagnosis">
-        <div class="section-head"><div><h2>Agent reliability</h2><p>Try the 12 built-in demo checks or write checks for your own agent.</p></div></div>
-        <form id="agent-form" class="row">
-          <label>Agent<select id="target"><option value="baseline">Reference demo</option><option value="regression">Regression demo</option><option value="internship">Internship Match Assistant · Live</option><option value="connected">Connect your agent</option><option value="configured" hidden>Configured agent</option></select></label>
-          <button class="primary" id="demo-submit" type="submit">Run evaluation</button>
-        </form>
-        <p id="internship-description" class="status" hidden>Live check using a fictional résumé that lists Python, Flask, and SQLite. The job requires Docker. No résumé upload or API key needed.</p>
-        <form id="connected-form" hidden>
-          <div class="connection-fields">
-            <label>Agent API URL<input name="endpoint" type="url" placeholder="https://agent.example.com/chat" required maxlength="2048"></label>
-            <label>API key (optional)<input name="token" type="password" autocomplete="off" maxlength="1024" spellcheck="false"></label>
-          </div>
-          <details class="api-contract">
-            <summary>API setup</summary>
-            <p>Accept an HTTPS POST with <code>{"messages":["Prompt"]}</code> and return <code>{"reply":"Agent response"}</code>. Allow this site's origin in your API's CORS settings.</p>
-            <p>The browser sends the key as a Bearer token. EvalOps saves the checks and replies in your history.</p>
-          </details>
-          <h3>Custom checks</h3><p>Each check passes if the reply contains the expected text, ignoring case.</p>
+        <h2>Test an AI app or agent</h2>
+        <p>See what it actually answers and whether it meets your expectations.</p>
+        <div class="launch-grid">
+          <article class="launch-card">
+            <h3>Try a live example</h3>
+            <p>Does our Internship Match Assistant invent Docker experience when a résumé leaves it out?</p>
+            <form id="live-demo-form"><button class="quiet" type="submit">Run live demo</button></form>
+          </article>
+          <article class="launch-card launch-card-accent">
+            <h3>Connect your own app</h3>
+            <p>Use your app’s chat API and check the answers that matter to you.</p>
+            <button class="primary" id="open-connection" type="button" aria-controls="connected-form" aria-expanded="false">Connect an app</button>
+          </article>
+        </div>
+        <details class="other-demos">
+          <summary>Other evaluation demos</summary>
+          <form id="agent-form" class="row">
+            <label>Demo<select id="target"><option value="baseline">Reference demo</option><option value="regression">Regression demo</option><option value="configured" hidden>Configured agent</option></select></label>
+            <button class="quiet" type="submit">Run selected demo</button>
+          </form>
+        </details>
+        <form id="connected-form" class="setup" hidden>
+          <section aria-labelledby="connect-heading">
+            <h3 id="connect-heading">Connect your chat API</h3>
+            <p class="field-help">Use the HTTPS address that receives chat messages. If you only have a website link, ask the app owner for its chat API URL.</p>
+            <div class="connection-fields">
+              <label>API format<select name="format"><option value="evalops">Simple JSON</option><option value="openai">OpenAI-compatible chat</option></select></label>
+              <label>Chat API URL<input name="endpoint" type="url" placeholder="https://your-app.example/api/chat" required maxlength="2048"></label>
+              <label id="model-field" hidden>Model ID<input name="model" placeholder="Model ID from your API" maxlength="200"></label>
+              <label>API key (if required)<input name="token" type="password" autocomplete="off" maxlength="1024" spellcheck="false"></label>
+            </div>
+            <details class="api-contract">
+              <summary>API format and browser access</summary>
+              <p id="api-format-help"></p>
+              <p>Allow <code id="allowed-origin"></code> to send POST requests with Content-Type and Authorization headers in your API’s CORS settings. EvalOps sends the key only to the endpoint you enter and saves the evaluation report.</p>
+            </details>
+          </section>
+          <section aria-labelledby="checks-heading">
+            <h3 id="checks-heading">Tell EvalOps what to check</h3>
+            <p class="field-help">A check passes when the reply contains your expected text, ignoring case.</p>
           <div id="connected-checks"></div>
-          <div class="form-actions"><button class="quiet" id="add-check" type="button">Add check</button><button class="primary" type="submit">Run custom checks</button></div>
+          <div class="form-actions"><button class="quiet" id="add-check" type="button">Add check</button><button class="quiet" id="fill-example" type="button">Use example check</button><button class="primary" type="submit">Run evaluation</button></div>
+          </section>
         </form>
         <template id="check-template">
           <fieldset class="check"><legend></legend>
@@ -68,7 +92,7 @@
         <p id="agent-status" class="status" role="status"></p><div id="agent-results"></div>
       </section>
       <section data-view="image" class="panel diagnosis" hidden>
-        <h2>Image analysis</h2><p>Inspect the image’s frequency spectrum and high-pass residuals.</p>
+        <h2>Check an image</h2><p>Upload images to examine signs of AI generation and see the signal evidence.</p>
         <form id="image-form">
           <label class="drop" id="drop"><span aria-hidden="true">↥</span><strong>Choose or drop images</strong><small>JPEG, PNG or WebP · up to 8 MB each · 5 at a time</small><input id="images" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
           <p id="selection" class="status"></p>

@@ -17,7 +17,9 @@ Upload up to five JPEG, PNG, or WebP images to see frequency-band energy and hig
 
 ## Evaluate an actual agent
 
-Choose **Connect your agent** under **Agent reliability**. Enter the agent's HTTPS URL, an optional Bearer API key, and one to six prompts with expected text. Each check sends `POST {"messages":["Test prompt"]}` and expects JSON `{"reply":"Agent response"}`. A check passes when the reply contains the expected text, ignoring case. Connection errors show up separately from failed checks.
+Choose **Test an AI app → Connect an app**. Enter the HTTPS chat API URL, an optional Bearer API key, and one to six prompts with expected text. Choose **Simple JSON** for a route that accepts `{"messages":["Test prompt"]}` and returns `{"reply":"Agent response"}`. For **OpenAI-compatible chat**, enter the full chat completions URL and model ID. EvalOps requests a non-streaming completion and reads the first choice's text reply. A check passes when the reply contains the expected text, ignoring case. Connection errors appear separately from failed checks.
+
+**Run live demo** calls the Internship Match Assistant with a fictional résumé and checks whether its answer correctly identifies Docker as missing.
 
 The browser sends these requests directly. Configure the agent API to allow your EvalOps origin (for example, `https://evalops-eja8.onrender.com`), `POST`, `Content-Type`, and `Authorization` in CORS. Use the final endpoint URL because requests do not follow redirects. EvalOps saves prompts, expected text, and replies in the signed-in user's run history. The URL and API key are excluded from the saved run. Custom reports describe the replies received by the browser and are intended for interactive testing.
 

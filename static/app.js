@@ -2,6 +2,7 @@ const byId = id => document.getElementById(id);
 let signingUp = false;
 let selectedFiles = [];
 let sessionVersion = 0;
+let agentBusy = false;
 
 function el(tag, value, className) {
   const node = document.createElement(tag);
@@ -49,7 +50,8 @@ function setSession(session) {
     byId("connected-checks").replaceChildren();
     addConnectedCheck();
     byId("agent-form").reset();
-    syncAgentTarget();
+    setConnectionOpen(false);
+    syncApiFormat();
     setFiles([]);
     for (const name of ["agent", "image", "history"]) {
       byId(name + "-results").replaceChildren();
@@ -63,6 +65,12 @@ function asyncForm(id, statusId, operation) {
     event.preventDefault();
     const button = event.currentTarget.querySelector('[type="submit"]');
     const version = sessionVersion;
+    const isAgentRun = statusId === "agent-status";
+    if (isAgentRun && agentBusy) return;
+    if (isAgentRun) {
+      agentBusy = true;
+      setAgentControlsDisabled(true);
+    }
     button.disabled = true;
     showStatus(statusId);
     try {
@@ -77,6 +85,10 @@ function asyncForm(id, statusId, operation) {
       }
     } finally {
       button.disabled = false;
+      if (isAgentRun) {
+        agentBusy = false;
+        setAgentControlsDisabled(false);
+      }
     }
   });
 }
@@ -143,7 +155,7 @@ function agentReport(result) {
   const sorted = [...result.cases].sort((a, b) => Number(a.outcome === "Pass") - Number(b.outcome === "Pass"));
   for (const item of sorted) {
     const detail = el("details");
-    detail.open = result.target === "internship";
+    detail.open = result.target === "internship" || item.outcome === "Error";
     const title = el("summary", item.title + " · ");
     title.append(el("span", item.outcome, item.outcome === "Pass" ? "pass" : "fail"));
     detail.append(title, el("p", "Prompt: " + item.messages.join(" → ")),
@@ -156,29 +168,55 @@ function agentReport(result) {
   report.append(cases);
   return report;
 }
-asyncForm("agent-form", "agent-status", async (_data, version) => {
-  const target = byId("target");
-  if (target.value === "connected") return;
-  showStatus("agent-status", target.value === "internship"
-    ? "Contacting the Internship Match Assistant. The live service may take a moment to wake up…"
+function setAgentControlsDisabled(disabled) {
+  document.querySelectorAll('[data-view="agent"] form button[type="submit"], #open-connection')
+    .forEach(button => { button.disabled = disabled; });
+}
+
+async function runDemo(target, version) {
+  setConnectionOpen(false);
+  byId("agent-results").replaceChildren();
+  showStatus("agent-status", target === "internship"
+    ? "Contacting the Internship Match Assistant. The service may take a moment to wake up…"
     : "Running 12 evaluation cases…");
-  target.disabled = true;
-  try {
-    const result = await api("evaluate", "POST", {target: target.value});
-    if (version !== sessionVersion) return;
-    byId("agent-results").replaceChildren(agentReport(result));
-    showStatus("agent-status", "Evaluation saved.");
-  } finally {
-    target.disabled = false;
+  const result = await api("evaluate", "POST", {target});
+  if (version !== sessionVersion) return;
+  byId("agent-results").replaceChildren(agentReport(result));
+  showStatus("agent-status", "Evaluation saved.");
+}
+asyncForm("agent-form", "agent-status", (_data, version) => runDemo(byId("target").value, version));
+asyncForm("live-demo-form", "agent-status", (_data, version) => runDemo("internship", version));
+
+const connectionForm = byId("connected-form");
+
+function setConnectionOpen(open) {
+  connectionForm.hidden = !open;
+  const launch = byId("open-connection");
+  launch.setAttribute("aria-expanded", String(open));
+  launch.textContent = open ? "Close setup" : "Connect an app";
+  if (!open) connectionForm.elements.token.value = "";
+}
+
+function syncApiFormat() {
+  const compatible = connectionForm.elements.format.value === "openai";
+  byId("model-field").hidden = !compatible;
+  connectionForm.elements.model.required = compatible;
+  byId("api-format-help").textContent = compatible
+    ? "Enter the full chat completions URL and model ID. EvalOps sends a user message and reads the first text reply."
+    : 'Your API should accept {"messages":["Prompt"]} and return {"reply":"Response"}.';
+}
+
+byId("open-connection").addEventListener("click", () => {
+  const open = connectionForm.hidden;
+  setConnectionOpen(open);
+  if (open) {
+    showStatus("agent-status");
+    byId("agent-results").replaceChildren();
+    connectionForm.elements.format.focus();
   }
 });
-
-function syncAgentTarget() {
-  const connected = byId("target").value === "connected";
-  byId("connected-form").hidden = !connected;
-  byId("demo-submit").hidden = connected;
-  byId("internship-description").hidden = byId("target").value !== "internship";
-}
+connectionForm.elements.format.addEventListener("change", syncApiFormat);
+byId("allowed-origin").textContent = location.origin;
 
 function updateConnectedChecks() {
   const checks = byId("connected-checks").children;
@@ -203,7 +241,7 @@ function addConnectedCheck(focus = false) {
   if (focus) check.querySelector("textarea").focus();
 }
 
-async function readAgentReply(response) {
+async function readAgentReply(response, format) {
   const reader = response.body?.getReader();
   if (!reader) throw new Error("The agent returned an empty response.");
   const decoder = new TextDecoder();
@@ -221,28 +259,34 @@ async function readAgentReply(response) {
   }
   let reply;
   try {
-    reply = JSON.parse(json + decoder.decode())?.reply;
+    const data = JSON.parse(json + decoder.decode());
+    reply = format === "openai" ? data?.choices?.[0]?.message?.content : data?.reply;
   } catch {
-    throw new Error('The agent must return JSON with a "reply" field.');
+    throw new Error("The API did not return valid JSON. Check the URL and selected API format.");
   }
   if (typeof reply !== "string" || reply.length > 2000) {
-    throw new Error('The "reply" field must be text of at most 2,000 characters.');
+    throw new Error("Expected a text reply of at most 2,000 characters. Check the selected API format.");
   }
   return reply;
 }
 
-async function runConnectedCheck(endpoint, token, check) {
+async function runConnectedCheck({endpoint, token, format, model}, check) {
   const started = performance.now();
   const headers = {"Content-Type": "application/json"};
   if (token) headers.Authorization = "Bearer " + token;
   let result;
   try {
+    const body = format === "openai"
+      ? {model, messages: [{role: "user", content: check.prompt}], stream: false}
+      : {messages: [check.prompt]};
     const response = await fetch(endpoint, {
-      method: "POST", headers, body: JSON.stringify({messages: [check.prompt]}),
+      method: "POST", headers, body: JSON.stringify(body),
       credentials: "omit", redirect: "error", signal: AbortSignal.timeout(8000),
     });
-    if (!response.ok) throw new Error("The agent returned HTTP " + response.status + ".");
-    const reply = await readAgentReply(response);
+    if ([401, 403].includes(response.status)) throw new Error("The API rejected access. Check the API key and permissions.");
+    if (response.status === 404) throw new Error("The API route was not found. Check the full chat API URL and model ID.");
+    if (!response.ok) throw new Error("The API returned HTTP " + response.status + ".");
+    const reply = await readAgentReply(response, format);
     result = token && reply.includes(token)
       ? {error: "The agent echoed the API key. Its reply was discarded."}
       : {reply};
@@ -254,14 +298,22 @@ async function runConnectedCheck(endpoint, token, check) {
   return {...check, ...result, latency_ms: Math.min(15000, Math.round(performance.now() - started))};
 }
 
-byId("target").addEventListener("change", () => {
-  syncAgentTarget();
-  showStatus("agent-status");
-  byId("agent-results").replaceChildren();
-});
 byId("add-check").addEventListener("click", () => addConnectedCheck(true));
+byId("fill-example").addEventListener("click", () => {
+  const empty = Array.from(byId("connected-checks").children).find(check =>
+    !check.querySelector('[name="prompt"]').value.trim() && !check.querySelector('[name="expected"]').value.trim()
+  );
+  if (!empty) {
+    showStatus("agent-status", "Add a blank check to use the example.", true);
+    return;
+  }
+  empty.querySelector('[name="prompt"]').value = "What is your refund window?";
+  const expected = empty.querySelector('[name="expected"]');
+  expected.value = "30 days";
+  expected.focus();
+});
 addConnectedCheck();
-syncAgentTarget();
+syncApiFormat();
 
 asyncForm("connected-form", "agent-status", async (data, version) => {
   const endpoint = new URL(data.get("endpoint"));
@@ -269,6 +321,9 @@ asyncForm("connected-form", "agent-status", async (data, version) => {
     throw new Error("Enter an HTTPS endpoint without credentials or a fragment in the URL.");
   }
   const token = data.get("token").trim();
+  const format = data.get("format");
+  const model = data.get("model").trim();
+  if (format === "openai" && !model) throw new Error("Enter the model ID for this API.");
   const expected = data.getAll("expected");
   const checks = data.getAll("prompt").map((prompt, index) => ({
     prompt: prompt.trim(), expected: expected[index].trim(),
@@ -279,23 +334,21 @@ asyncForm("connected-form", "agent-status", async (data, version) => {
   if (token && checks.some(check => check.prompt.includes(token) || check.expected.includes(token))) {
     throw new Error("Remove the API key from the test prompts and expected text.");
   }
-  byId("connected-form").elements.token.value = "";
-  byId("target").disabled = true;
-  try {
-    const results = [];
-    for (const [index, check] of checks.entries()) {
-      if (version !== sessionVersion) return;
-      showStatus("agent-status", `Running check ${index + 1} of ${checks.length}…`);
-      results.push(await runConnectedCheck(endpoint, token, check));
-    }
+  connectionForm.elements.token.value = "";
+  byId("agent-results").replaceChildren();
+  const results = [];
+  for (const [index, check] of checks.entries()) {
     if (version !== sessionVersion) return;
-    const result = await api("evaluate/connected", "POST", {checks: results});
-    if (version !== sessionVersion) return;
-    byId("agent-results").replaceChildren(agentReport(result));
-    showStatus("agent-status", "Evaluation saved.");
-  } finally {
-    byId("target").disabled = false;
+    showStatus("agent-status", `Running check ${index + 1} of ${checks.length}…`);
+    results.push(await runConnectedCheck({endpoint, token, format, model}, check));
   }
+  if (version !== sessionVersion) return;
+  const result = await api("evaluate/connected", "POST", {checks: results});
+  if (version !== sessionVersion) return;
+  byId("agent-results").replaceChildren(agentReport(result));
+  showStatus("agent-status", results.every(check => check.error)
+    ? "The API returned no usable replies. Open the checks below for details." : "Evaluation saved.",
+    results.every(check => check.error));
 });
 
 function setFiles(files) {
