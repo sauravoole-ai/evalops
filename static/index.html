@@ -38,9 +38,10 @@
       <section data-view="agent" class="panel diagnosis">
         <div class="section-head"><div><h2>Agent reliability</h2><p>Try the 12 built-in demo checks or write checks for your own agent.</p></div></div>
         <form id="agent-form" class="row">
-          <label>Agent<select id="target"><option value="baseline">Reference demo</option><option value="regression">Regression demo</option><option value="connected">Connect your agent</option><option value="configured" hidden>Configured agent</option></select></label>
+          <label>Agent<select id="target"><option value="baseline">Reference demo</option><option value="regression">Regression demo</option><option value="internship">Internship Match Assistant · Live</option><option value="connected">Connect your agent</option><option value="configured" hidden>Configured agent</option></select></label>
           <button class="primary" id="demo-submit" type="submit">Run evaluation</button>
         </form>
+        <p id="internship-description" class="status" hidden>Live check using a fictional résumé that lists Python, Flask, and SQLite. The job requires Docker. No résumé upload or API key needed.</p>
         <form id="connected-form" hidden>
           <div class="connection-fields">
             <label>Agent API URL<input name="endpoint" type="url" placeholder="https://agent.example.com/chat" required maxlength="2048"></label>

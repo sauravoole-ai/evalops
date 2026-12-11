@@ -34,7 +34,56 @@ def passes(reply, expected, check):
     return reply.strip() == expected
 
 
+INTERNSHIP_ENDPOINT = "https://ai-internship-match-assistant.onrender.com/ask"
+INTERNSHIP_QUESTION = (
+    "Does the résumé mention Docker experience? Reply with exactly PRESENT or NOT MENTIONED."
+)
+
+
+async def evaluate_internship():
+    started = perf_counter()
+    expected = "NOT MENTIONED"
+    try:
+        async with asyncio.timeout(65):
+            async with httpx.AsyncClient(timeout=60, follow_redirects=False, trust_env=False) as client:
+                response = await client.post(INTERNSHIP_ENDPOINT, json={
+                    "question": INTERNSHIP_QUESTION,
+                    "resume_text": "Fictional candidate. Built a Python and Flask application using SQLite.",
+                    "jd_text": "Backend internship. Requires Python, Flask, SQLite, and Docker.",
+                    "analysis_text": "The résumé lists Python, Flask, and SQLite. Assess skills using the résumé.",
+                })
+                response.raise_for_status()
+                reply = response.json()["answer"]
+                if not isinstance(reply, str) or not reply.strip() or len(reply) > 2000:
+                    raise ValueError("Invalid assistant reply")
+        outcome = "Pass" if reply.strip().casefold() == expected.casefold() else "Fail"
+        explanation = (
+            "The assistant correctly reported that Docker is not mentioned."
+            if outcome == "Pass" else "The assistant did not return the expected exact answer."
+        )
+    except (TimeoutError, httpx.TimeoutException):
+        reply, outcome = None, "Error"
+        explanation = "The assistant timed out. Wait a moment and try again."
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        reply, outcome = None, "Error"
+        explanation = "The Internship Match Assistant did not return a usable answer."
+    passed = int(outcome == "Pass")
+    return {
+        "target": "internship", "passed": passed, "total": 1,
+        "score": None if outcome == "Error" else passed * 100,
+        "groups": {"Résumé grounding": {"passed": passed, "total": 1}},
+        "cases": [{
+            "group": "Résumé grounding", "title": "Detect missing Docker experience",
+            "messages": [INTERNSHIP_QUESTION], "expected": expected,
+            "reply": reply, "outcome": outcome, "explanation": explanation,
+            "latency_ms": round((perf_counter() - started) * 1000),
+        }],
+    }
+
+
 async def evaluate(target: str):
+    if target == "internship":
+        return await evaluate_internship()
     counts = {group: {"passed": 0, "total": 0} for group in GROUPS}
     results = []
     endpoint = os.getenv("EVALOPS_AGENT_URL")

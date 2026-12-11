@@ -120,8 +120,10 @@ document.querySelectorAll("[data-panel]").forEach(button => button.addEventListe
 
 function agentReport(result) {
   const report = el("article", undefined, "result");
-  report.append(el("div", result.score + "%", "score"));
-  const targetLabel = {configured: "the configured agent", connected: "your agent"};
+  report.append(el("div", result.score === null ? "No result" : result.score + "%", "score"));
+  const targetLabel = {
+    configured: "the configured agent", connected: "your agent", internship: "the Internship Match Assistant",
+  };
   report.append(el("p", result.passed + " of " + result.total + " checks passed on "
     + (targetLabel[result.target] || "the scripted demo")));
   const comparison = result.comparison;
@@ -141,6 +143,7 @@ function agentReport(result) {
   const sorted = [...result.cases].sort((a, b) => Number(a.outcome === "Pass") - Number(b.outcome === "Pass"));
   for (const item of sorted) {
     const detail = el("details");
+    detail.open = result.target === "internship";
     const title = el("summary", item.title + " · ");
     title.append(el("span", item.outcome, item.outcome === "Pass" ? "pass" : "fail"));
     detail.append(title, el("p", "Prompt: " + item.messages.join(" → ")),
@@ -156,7 +159,9 @@ function agentReport(result) {
 asyncForm("agent-form", "agent-status", async (_data, version) => {
   const target = byId("target");
   if (target.value === "connected") return;
-  showStatus("agent-status", "Running 12 evaluation cases…");
+  showStatus("agent-status", target.value === "internship"
+    ? "Contacting the Internship Match Assistant. The live service may take a moment to wake up…"
+    : "Running 12 evaluation cases…");
   target.disabled = true;
   try {
     const result = await api("evaluate", "POST", {target: target.value});
@@ -172,6 +177,7 @@ function syncAgentTarget() {
   const connected = byId("target").value === "connected";
   byId("connected-form").hidden = !connected;
   byId("demo-submit").hidden = connected;
+  byId("internship-description").hidden = byId("target").value !== "internship";
 }
 
 function updateConnectedChecks() {

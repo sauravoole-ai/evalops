@@ -149,7 +149,7 @@ class Credentials(BaseModel):
 
 
 class Evaluation(BaseModel):
-    target: Literal["baseline", "regression", "configured"]
+    target: Literal["baseline", "regression", "configured", "internship"]
 
 
 class ConnectedCheck(BaseModel):
@@ -296,7 +296,8 @@ async def run_agent(payload: Evaluation, user=Depends(current_user)):
     except ValueError as error:
         raise HTTPException(422, str(error))
     return await run_in_threadpool(save_run, user["id"], "agent", {
-        "baseline": "Reference demo", "regression": "Regression demo", "configured": "Configured agent"
+        "baseline": "Reference demo", "regression": "Regression demo", "configured": "Configured agent",
+        "internship": "Internship Match Assistant"
     }[payload.target], result)
 
 
