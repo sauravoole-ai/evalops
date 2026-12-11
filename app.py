@@ -16,10 +16,11 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 import psycopg
 
 from imaging import analyze, classify
+from media import inspect_audio, inspect_video_frames
 from reliability import evaluate
 
 ROOT = Path(__file__).resolve().parent
@@ -135,7 +136,7 @@ async def browser_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; connect-src 'self' https:; img-src 'self' blob:; "
+        "default-src 'self'; connect-src 'self' https:; img-src 'self' blob:; media-src 'self' blob:; "
         "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     )
     if request.url.path.startswith("/api/"):
@@ -162,6 +163,27 @@ class ConnectedCheck(BaseModel):
 
 class ConnectedRun(BaseModel):
     checks: list[ConnectedCheck] = Field(min_length=1, max_length=6)
+
+
+class VideoFrame(BaseModel):
+    timestamp: float = Field(ge=0, le=60)
+    png: str = Field(min_length=32, max_length=200_000)
+
+
+class VideoScan(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    duration: float = Field(gt=0, le=60)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    frames: list[VideoFrame] = Field(min_length=2, max_length=5)
+
+
+async def read_upload(request, limit):
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > limit:
+            raise HTTPException(413, "The file or frame payload exceeds its size limit.")
+        data.extend(chunk)
+    return bytes(data)
 
 
 def password_hash(password: str, salt: bytes):
@@ -344,5 +366,32 @@ async def run_image(request: Request, user=Depends(current_user)):
         score, verdict = None, "Inconclusive"
     filename = (request.query_params.get("name") or "Image")[:120]
     result = {"name": filename, "features": features, "metadata_marker": marker,
+              "sha256": hashlib.sha256(data).hexdigest(),
               "score": None if score is None else round(score * 100, 1), "verdict": verdict}
     return await run_in_threadpool(save_run, user["id"], "image", filename, result)
+
+
+@app.post("/api/audio")
+async def run_audio(request: Request, user=Depends(current_user)):
+    data = await read_upload(request, 12 * 1024 * 1024)
+    try:
+        result = await run_in_threadpool(inspect_audio, data)
+    except ValueError as error:
+        raise HTTPException(422, str(error))
+    name = (request.query_params.get("name") or "Audio")[:120]
+    return await run_in_threadpool(save_run, user["id"], "audio", name, {"name": name, **result})
+
+
+@app.post("/api/video")
+async def run_video(request: Request, user=Depends(current_user)):
+    data = await read_upload(request, 1_048_576)
+    try:
+        scan = VideoScan.model_validate_json(data)
+        if any(frame.timestamp >= scan.duration for frame in scan.frames):
+            raise ValueError("Frame timestamps must be within the clip.")
+        frames = await run_in_threadpool(inspect_video_frames, scan.frames)
+    except (ValidationError, ValueError, OSError, SyntaxError, Image.DecompressionBombError):
+        raise HTTPException(422, "Could not inspect the submitted video frames. Try a different clip.")
+    return await run_in_threadpool(save_run, user["id"], "video", scan.name, {
+        "name": scan.name, "duration": scan.duration, "sha256": scan.sha256, "frames": frames,
+    })

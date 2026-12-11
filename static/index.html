@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111620">
-  <title>EvalOps — Diagnostics workspace</title>
+  <meta name="theme-color" content="#0a1019">
+  <title>EvalOps — AI Forensics</title>
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/app.js" defer></script>
 </head>
 <body>
   <header class="mast">
-    <a class="brand" href="/"><span class="mark" aria-hidden="true">◈</span> EvalOps</a>
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">◈</span> EvalOps<span class="brand-label">AI Forensics</span></a>
     <div id="account" class="account" hidden><span id="email"></span><button class="quiet" id="logout">Sign out</button></div>
   </header>
   <main>
     <section class="intro">
-      <div><h1>Check AI before you rely on it.</h1>
-      <p class="lede">Test an AI app’s answers or examine an image for signs of AI generation.</p></div>
+      <div><h1>AI forensics<span>.</span></h1>
+      <p class="lede">Test what an AI system says. Inspect the evidence in images, audio and video.</p></div>
       <div class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     </section>
     <section id="auth" class="panel auth">
@@ -31,9 +31,11 @@
     </section>
     <section id="workspace" hidden>
       <nav class="tabs" aria-label="Diagnostics workspace">
-        <button data-panel="agent" aria-pressed="true">Test an AI app</button>
-        <button data-panel="image" aria-pressed="false">Check an image</button>
-        <button data-panel="history" aria-pressed="false">Run history</button>
+        <button data-panel="agent" aria-pressed="true"><span aria-hidden="true">◎</span> Agent evaluation</button>
+        <button data-panel="image" aria-pressed="false"><span aria-hidden="true">▧</span> Image forensics</button>
+        <button data-panel="audio" aria-pressed="false"><span aria-hidden="true">∿</span> Audio forensics</button>
+        <button data-panel="video" aria-pressed="false"><span aria-hidden="true">▷</span> Video forensics</button>
+        <button data-panel="history" aria-pressed="false"><span aria-hidden="true">◷</span> Run history</button>
       </nav>
       <section data-view="agent" class="panel diagnosis">
         <h2>Test an AI app or agent</h2>
@@ -41,7 +43,7 @@
         <div class="launch-grid">
           <article class="launch-card">
             <h3>Try a live example</h3>
-            <p>Does our Internship Match Assistant invent Docker experience when a résumé leaves it out?</p>
+            <p>Use our Internship Match Assistant to see how the checks catch unsupported claims.</p>
             <form id="live-demo-form"><button class="quiet" type="submit">Run live demo</button></form>
           </article>
           <article class="launch-card launch-card-accent">
@@ -92,7 +94,7 @@
         <p id="agent-status" class="status" role="status"></p><div id="agent-results"></div>
       </section>
       <section data-view="image" class="panel diagnosis" hidden>
-        <h2>Check an image</h2><p>Upload images to examine signs of AI generation and see the signal evidence.</p>
+        <h2>Image forensics</h2><p>Upload images to examine signs of AI generation and see the signal evidence.</p>
         <form id="image-form">
           <label class="drop" id="drop"><span aria-hidden="true">↥</span><strong>Choose or drop images</strong><small>JPEG, PNG or WebP · up to 8 MB each · 5 at a time</small><input id="images" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
           <p id="selection" class="status"></p>
@@ -100,8 +102,26 @@
         </form>
         <p id="image-status" class="status" role="status"></p><div id="image-results" class="results-stack"></div>
       </section>
+      <section data-view="audio" class="panel diagnosis" hidden>
+        <h2>Audio forensics</h2><p>Inspect how the spectrum changes over time and measure clipping in a recording.</p>
+        <form id="audio-form">
+          <label class="drop"><span aria-hidden="true">∿</span><strong>Choose a WAV file</strong><small>PCM WAV · 0.25–30 seconds · up to 12 MB</small><input id="audio-file" type="file" accept=".wav,audio/wav" required></label>
+          <p id="audio-selection" class="status"></p>
+          <button class="primary" type="submit">Inspect audio</button>
+        </form>
+        <p id="audio-status" class="status" role="status"></p><div id="audio-results"></div>
+      </section>
+      <section data-view="video" class="panel diagnosis" hidden>
+        <h2>Video forensics</h2><p>Compare texture and frequency measurements from sampled frames.</p>
+        <form id="video-form">
+          <label class="drop"><span aria-hidden="true">▷</span><strong>Choose a video</strong><small>MP4 or WebM · up to 1 minute and 50 MB</small><input id="video-file" type="file" accept="video/mp4,video/webm,.mp4,.webm" required></label>
+          <p id="video-selection" class="status"></p>
+          <button class="primary" type="submit">Inspect video</button>
+        </form>
+        <p id="video-status" class="status" role="status"></p><div id="video-results"></div>
+      </section>
       <section data-view="history" class="panel diagnosis" hidden>
-        <h2>Run history</h2><p>Open a saved agent evaluation or image analysis.</p>
+        <h2>Run history</h2><p>Open a saved agent evaluation or media report.</p>
         <div id="history-results"></div>
         <p id="history-status" class="status" role="status"></p>
       </section>

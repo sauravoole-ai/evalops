@@ -46,6 +46,10 @@ function setSession(session) {
   if (!session) {
     byId("auth-form").reset();
     byId("image-form").reset();
+    for (const kind of ["audio", "video"]) {
+      byId(kind + "-form").reset();
+      byId(kind + "-selection").textContent = "";
+    }
     byId("connected-form").reset();
     byId("connected-checks").replaceChildren();
     addConnectedCheck();
@@ -53,7 +57,7 @@ function setSession(session) {
     setConnectionOpen(false);
     syncApiFormat();
     setFiles([]);
-    for (const name of ["agent", "image", "history"]) {
+    for (const name of ["agent", "image", "audio", "video", "history"]) {
       byId(name + "-results").replaceChildren();
       showStatus(name + "-status");
     }
@@ -138,6 +142,9 @@ function agentReport(result) {
   };
   report.append(el("p", result.passed + " of " + result.total + " checks passed on "
     + (targetLabel[result.target] || "the scripted demo")));
+  if (result.completed !== undefined && result.completed < result.total) {
+    report.append(el("p", "Score covers completed checks. The other checks had connection errors."));
+  }
   const comparison = result.comparison;
   if (comparison) {
     const count = comparison.regressions.length;
@@ -374,7 +381,7 @@ function imageReport(result) {
   report.append(title);
   report.append(el("p", result.score === null
     ? "DSP features measured. A trained classifier is needed to estimate AI likelihood."
-    : "AI model score: " + result.score + "%"));
+    : "Experimental image model score: " + result.score + "%. Image origin remains unverified."));
   if (result.metadata_marker) report.append(el("p", "Unverified software tag: " + result.metadata_marker));
   const bands = el("div", undefined, "bands");
   for (const [key, label] of [["low_band", "Low"], ["mid_band", "Mid"], ["high_band", "High"], ["upper_band", "Upper"]]) {
@@ -388,6 +395,7 @@ function imageReport(result) {
   }
   report.append(bands, el("p", "Spectral slope " + result.features.spectral_slope.toFixed(2) +
     " · Residual RMS " + result.features.residual_rms.toFixed(4)));
+  if (result.sha256) appendFingerprint(report, result.sha256);
   return report;
 }
 asyncForm("image-form", "image-status", async (_data, version) => {
@@ -413,6 +421,150 @@ asyncForm("image-form", "image-status", async (_data, version) => {
   showStatus("image-status", saved + " of " + files.length + " analyses saved.");
 });
 
+function evidenceReport(name, caption) {
+  const report = el("article", undefined, "result");
+  report.append(el("h3", name), el("p", caption));
+  return report;
+}
+
+function appendFingerprint(report, hash, source = "File") {
+  const fingerprint = el("p", source + " SHA-256 ", "fingerprint");
+  fingerprint.append(el("code", hash));
+  report.append(fingerprint);
+}
+
+function audioReport(result) {
+  const report = evidenceReport(result.name, "Signal inspection · origin unverified");
+  const stats = el("dl", undefined, "evidence-grid");
+  for (const [key, value] of [
+    ["Duration", result.duration + " s"], ["Sample rate", result.rate / 1000 + " kHz"],
+    ["Channels", String(result.channels)], ["Clipped samples", result.clipped_pct + "%"],
+  ]) {
+    const metric = el("div", undefined, "metric");
+    metric.append(el("dt", key), el("dd", value));
+    stats.append(metric);
+  }
+  const grid = result.spectrum;
+  const canvas = el("canvas", undefined, "spectrum");
+  canvas.width = grid.length;
+  canvas.height = 64;
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", "Spectrogram. Time increases from left to right and frequencies increase from bottom to top.");
+  const context = canvas.getContext("2d");
+  if (context) {
+    for (const [x, bins] of grid.entries()) {
+      for (const [y, level] of bins.entries()) {
+        const ratio = level / 255;
+        context.fillStyle = `rgb(${Math.round(11 + ratio * 129)}, ${Math.round(17 + ratio * 218)}, ${Math.round(29 + ratio * 191)})`;
+        context.fillRect(x, 63 - y, 1, 1);
+      }
+    }
+  }
+  const labels = el("div", undefined, "spectrum-labels");
+  labels.append(el("span", "0 s"), el("span", result.duration + " s"));
+  report.append(stats, el("h3", "Spectrogram"), el("p", `0–${result.rate / 2000} kHz · brighter means more energy relative to this file’s peak.`),
+    canvas, labels, el("p", "Recording, editing, and compression can affect these measurements."));
+  appendFingerprint(report, result.sha256);
+  return report;
+}
+
+function videoReport(result) {
+  const report = evidenceReport(result.name, "Frame inspection · origin unverified");
+  report.append(el("p", `${result.frames.length} frame samples across ${result.duration.toFixed(2)} seconds. Each measurement uses the center crop.`));
+  const table = el("table", undefined, "frame-table");
+  const header = table.createTHead().insertRow();
+  for (const name of ["Timestamp", "High-frequency energy", "Residual RMS"]) {
+    const cell = el("th", name);
+    cell.scope = "col";
+    header.append(cell);
+  }
+  const body = table.createTBody();
+  for (const frame of result.frames) {
+    const row = body.insertRow();
+    for (const value of [frame.timestamp.toFixed(2) + " s", frame.high_frequency + "%", frame.residual_rms.toFixed(5)]) {
+      row.insertCell().textContent = value;
+    }
+  }
+  report.append(table, el("p", "Lighting, subject movement, focus, and encoding can all change these signals."));
+  appendFingerprint(report, result.sha256, "Browser-computed video");
+  return report;
+}
+
+function awaitVideoEvent(video, event, change) {
+  const controller = new AbortController();
+  return new Promise((resolve, reject) => {
+    const finish = error => {
+      clearTimeout(timer);
+      controller.abort();
+      if (error) reject(error);
+      else resolve();
+    };
+    const timer = setTimeout(() => finish(new Error("The browser took too long to read this video.")), 12000);
+    const options = {once: true, signal: controller.signal};
+    video.addEventListener(event, () => finish(), options);
+    video.addEventListener("error", () => finish(new Error("The browser could not decode this video. Try an MP4 or WebM file.")), options);
+    try { change(); } catch (error) { finish(error); }
+  });
+}
+
+async function sampleVideo(file) {
+  const video = document.createElement("video");
+  video.muted = true;
+  video.preload = "auto";
+  const url = URL.createObjectURL(file);
+  try {
+    await awaitVideoEvent(video, "loadeddata", () => { video.src = url; });
+    const {duration, videoWidth, videoHeight} = video;
+    if (!Number.isFinite(duration) || duration < 0.2 || duration > 60) {
+      throw new Error("Use a video between 0.2 seconds and one minute.");
+    }
+    const side = Math.min(192, videoWidth, videoHeight);
+    if (side < 64 || videoWidth * videoHeight > 8_500_000) {
+      throw new Error("Choose a video with at least 64 pixels per side and resolution up to 4K UHD.");
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = side;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("The browser could not sample video frames.");
+    const x = Math.floor((videoWidth - side) / 2);
+    const y = Math.floor((videoHeight - side) / 2);
+    const frames = [];
+    for (const fraction of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+      const timestamp = duration * fraction;
+      await awaitVideoEvent(video, "seeked", () => { video.currentTime = timestamp; });
+      context.drawImage(video, x, y, side, side, 0, 0, side, side);
+      frames.push({timestamp, png: canvas.toDataURL("image/png").split(",")[1]});
+    }
+    const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+    const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    return {name: file.name.slice(0, 120), duration, sha256, frames};
+  } finally {
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
+const reportViews = {agent: agentReport, image: imageReport, audio: audioReport, video: videoReport};
+for (const [kind, limit] of [["audio", 12], ["video", 50]]) {
+  const input = byId(kind + "-file");
+  input.addEventListener("change", () => {
+    byId(kind + "-selection").textContent = input.files[0]?.name || "";
+  });
+  asyncForm(kind + "-form", kind + "-status", async (_data, version) => {
+    const file = input.files[0];
+    if (!file || file.size > limit * 1024 * 1024) throw new Error(`Choose a file up to ${limit} MB.`);
+    showStatus(kind + "-status", kind === "video" ? "Sampling video frames…" : "Measuring the audio spectrum…");
+    const path = kind === "audio" ? "audio?name=" + encodeURIComponent(file.name) : "video";
+    const payload = kind === "audio" ? file : await sampleVideo(file);
+    if (version !== sessionVersion) return;
+    const result = await api(path, "POST", payload);
+    if (version !== sessionVersion) return;
+    byId(kind + "-results").replaceChildren(reportViews[kind](result));
+    showStatus(kind + "-status", "Report saved.");
+  });
+}
+
 async function refreshHistory() {
   const version = sessionVersion;
   const output = byId("history-results");
@@ -429,7 +581,7 @@ async function refreshHistory() {
         try {
           const {kind, result} = await api("runs/" + run.id);
           if (version !== sessionVersion) return;
-          byId(kind + "-results").replaceChildren(kind === "agent" ? agentReport(result) : imageReport(result));
+          byId(kind + "-results").replaceChildren(reportViews[kind](result));
           showStatus(kind + "-status", "Viewing a saved run.");
           selectPanel(kind);
         } catch (error) {

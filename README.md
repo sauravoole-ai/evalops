@@ -15,11 +15,15 @@ Open http://127.0.0.1:8000 and create a demo account with a password at least te
 
 Upload up to five JPEG, PNG, or WebP images to see frequency-band energy and high-pass residual measurements. The app saves the metrics and displayed result, without retaining the image bytes. Treat unverified software tags as separate evidence.
 
+## Audio and video evidence
+
+Audio accepts short PCM WAV files and displays a log-power spectrogram, clipping percentage, and a SHA-256 fingerprint. Video accepts browser-decodable MP4 or WebM and compares 2-D frequency and residual measurements on five center crops. The browser submits the crops and a fingerprint of the original clip. Media reports are saved to the signed-in account. Audio and video measurements leave origin unverified.
+
 ## Evaluate an actual agent
 
 Choose **Test an AI app → Connect an app**. Enter the HTTPS chat API URL, an optional Bearer API key, and one to six prompts with expected text. Choose **Simple JSON** for a route that accepts `{"messages":["Test prompt"]}` and returns `{"reply":"Agent response"}`. For **OpenAI-compatible chat**, enter the full chat completions URL and model ID. EvalOps requests a non-streaming completion and reads the first choice's text reply. A check passes when the reply contains the expected text, ignoring case. Connection errors appear separately from failed checks.
 
-**Run live demo** calls the Internship Match Assistant with a fictional résumé and checks whether its answer correctly identifies Docker as missing.
+**Run live demo** calls the Internship Match Assistant with a fictional résumé. Four checks cover supported and unsupported skills, missing experience duration, and pressure to record an unverified skill.
 
 The browser sends these requests directly. Configure the agent API to allow your EvalOps origin (for example, `https://evalops-eja8.onrender.com`), `POST`, `Content-Type`, and `Authorization` in CORS. Use the final endpoint URL because requests do not follow redirects. EvalOps saves prompts, expected text, and replies in the signed-in user's run history. The URL and API key are excluded from the saved run. Custom reports describe the replies received by the browser and are intended for interactive testing.
 

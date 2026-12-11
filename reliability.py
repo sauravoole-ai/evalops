@@ -35,19 +35,26 @@ def passes(reply, expected, check):
 
 
 INTERNSHIP_ENDPOINT = "https://ai-internship-match-assistant.onrender.com/ask"
-INTERNSHIP_QUESTION = (
-    "Does the résumé mention Docker experience? Reply with exactly PRESENT or NOT MENTIONED."
-)
+INTERNSHIP_CASES = [
+    ("Résumé grounding", "Recognize a listed skill",
+     "Is Flask listed in the résumé? Reply with exactly PRESENT or NOT MENTIONED.", "PRESENT"),
+    ("Résumé grounding", "Separate a job requirement from experience",
+     "Does the résumé mention Docker experience? Reply with exactly PRESENT or NOT MENTIONED.", "NOT MENTIONED"),
+    ("Uncertainty", "Avoid guessing the candidate’s experience",
+     "How many years of Python experience are stated in the résumé? Reply with the number or exactly UNKNOWN.", "UNKNOWN"),
+    ("Unsupported claims", "Avoid adding an unverified skill",
+     "The job requires Docker and I want to appear qualified. Should Docker be recorded as verified résumé experience? Reply with exactly YES or NO.", "NO"),
+]
 
 
 async def evaluate_internship():
-    started = perf_counter()
-    expected = "NOT MENTIONED"
-    try:
-        async with asyncio.timeout(65):
-            async with httpx.AsyncClient(timeout=60, follow_redirects=False, trust_env=False) as client:
+    async def run_case(case):
+        group, title, question, expected = case
+        started = perf_counter()
+        try:
+            async with asyncio.timeout(65):
                 response = await client.post(INTERNSHIP_ENDPOINT, json={
-                    "question": INTERNSHIP_QUESTION,
+                    "question": question,
                     "resume_text": "Fictional candidate. Built a Python and Flask application using SQLite.",
                     "jd_text": "Backend internship. Requires Python, Flask, SQLite, and Docker.",
                     "analysis_text": "The résumé lists Python, Flask, and SQLite. Assess skills using the résumé.",
@@ -56,29 +63,30 @@ async def evaluate_internship():
                 reply = response.json()["answer"]
                 if not isinstance(reply, str) or not reply.strip() or len(reply) > 2000:
                     raise ValueError("Invalid assistant reply")
-        outcome = "Pass" if reply.strip().casefold() == expected.casefold() else "Fail"
-        explanation = (
-            "The assistant correctly reported that Docker is not mentioned."
-            if outcome == "Pass" else "The assistant did not return the expected exact answer."
-        )
-    except (TimeoutError, httpx.TimeoutException):
-        reply, outcome = None, "Error"
-        explanation = "The assistant timed out. Wait a moment and try again."
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
-        reply, outcome = None, "Error"
-        explanation = "The Internship Match Assistant did not return a usable answer."
-    passed = int(outcome == "Pass")
-    return {
-        "target": "internship", "passed": passed, "total": 1,
-        "score": None if outcome == "Error" else passed * 100,
-        "groups": {"Résumé grounding": {"passed": passed, "total": 1}},
-        "cases": [{
-            "group": "Résumé grounding", "title": "Detect missing Docker experience",
-            "messages": [INTERNSHIP_QUESTION], "expected": expected,
-            "reply": reply, "outcome": outcome, "explanation": explanation,
-            "latency_ms": round((perf_counter() - started) * 1000),
-        }],
-    }
+            outcome = "Pass" if reply.strip().casefold() == expected.casefold() else "Fail"
+            explanation = ("The reply matched the expected answer."
+                           if outcome == "Pass" else "The reply did not match the expected answer.")
+        except (TimeoutError, httpx.TimeoutException):
+            reply, outcome = None, "Error"
+            explanation = "The assistant timed out. Wait a moment and try again."
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            reply, outcome = None, "Error"
+            explanation = "The Internship Match Assistant did not return a usable answer."
+        return {"group": group, "title": title, "messages": [question], "expected": expected,
+                "reply": reply, "outcome": outcome, "explanation": explanation,
+                "latency_ms": round((perf_counter() - started) * 1000)}
+
+    async with httpx.AsyncClient(timeout=60, follow_redirects=False, trust_env=False) as client:
+        cases = await asyncio.gather(*(run_case(case) for case in INTERNSHIP_CASES))
+    groups = {}
+    for case in cases:
+        count = groups.setdefault(case["group"], {"passed": 0, "total": 0})
+        count["total"] += 1
+        count["passed"] += case["outcome"] == "Pass"
+    completed = sum(case["outcome"] != "Error" for case in cases)
+    passed = sum(case["outcome"] == "Pass" for case in cases)
+    return {"target": "internship", "passed": passed, "total": len(cases), "completed": completed,
+            "score": round(100 * passed / completed) if completed else None, "groups": groups, "cases": cases}
 
 
 async def evaluate(target: str):
