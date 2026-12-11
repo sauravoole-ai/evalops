@@ -34,7 +34,8 @@ p, small { color:var(--muted); }
 .auth { max-width:460px; }
 form { margin-top:22px; }
 label { display:block; color:var(--muted); font-size:.88rem; font-weight:650; }
-input,select { display:block; width:100%; min-height:44px; padding:8px 12px; margin:5px 0 12px; border-radius:9px; color:var(--ink); background:#111824; border:1px solid var(--line); font:inherit; }
+input,select,textarea { display:block; width:100%; min-height:44px; padding:8px 12px; margin:5px 0 12px; border-radius:9px; color:var(--ink); background:#111824; border:1px solid var(--line); font:inherit; }
+textarea { resize:vertical; }
 button { border:1px solid transparent; border-radius:9px; font:inherit; font-weight:700; cursor:pointer; padding:8px 13px; min-height:40px; }
 button:disabled { opacity:.55; cursor:wait; }
 :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
@@ -49,6 +50,11 @@ button:disabled { opacity:.55; cursor:wait; }
 .row label { width:min(260px,100%); }
 .row select { margin-bottom:0; }
 .row button { min-height:44px; }
+.connection-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr)); gap:0 14px; }
+.api-contract { margin-bottom:18px; color:var(--muted); }
+.check { margin:12px 0; border:1px solid var(--line); border-radius:12px; padding:8px 12px 12px; min-width:0; }
+.check legend { padding:0 5px; font-size:.88rem; }
+.form-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
 .status { padding-top:9px; color:var(--muted); }
 .status:empty { display:none; }
 .status.error { color:var(--danger); }

@@ -45,6 +45,11 @@ function setSession(session) {
   if (!session) {
     byId("auth-form").reset();
     byId("image-form").reset();
+    byId("connected-form").reset();
+    byId("connected-checks").replaceChildren();
+    addConnectedCheck();
+    byId("agent-form").reset();
+    syncAgentTarget();
     setFiles([]);
     for (const name of ["agent", "image", "history"]) {
       byId(name + "-results").replaceChildren();
@@ -57,11 +62,13 @@ function asyncForm(id, statusId, operation) {
   byId(id).addEventListener("submit", async event => {
     event.preventDefault();
     const button = event.currentTarget.querySelector('[type="submit"]');
+    const version = sessionVersion;
     button.disabled = true;
     showStatus(statusId);
     try {
-      await operation(new FormData(event.currentTarget), sessionVersion);
+      await operation(new FormData(event.currentTarget), version);
     } catch (error) {
+      if (version !== sessionVersion) return;
       if (error.status === 401 && id !== "auth-form") {
         setSession(null);
         showStatus("auth-status", "Your session expired. Sign in again.", true);
@@ -114,8 +121,9 @@ document.querySelectorAll("[data-panel]").forEach(button => button.addEventListe
 function agentReport(result) {
   const report = el("article", undefined, "result");
   report.append(el("div", result.score + "%", "score"));
-  report.append(el("p", result.passed + " of " + result.total + " checks passed"
-    + (result.target === "configured" ? " on the configured agent" : " on the scripted demo")));
+  const targetLabel = {configured: "the configured agent", connected: "your agent"};
+  report.append(el("p", result.passed + " of " + result.total + " checks passed on "
+    + (targetLabel[result.target] || "the scripted demo")));
   const comparison = result.comparison;
   if (comparison) {
     const count = comparison.regressions.length;
@@ -136,19 +144,152 @@ function agentReport(result) {
     const title = el("summary", item.title + " · ");
     title.append(el("span", item.outcome, item.outcome === "Pass" ? "pass" : "fail"));
     detail.append(title, el("p", "Prompt: " + item.messages.join(" → ")),
-      el("p", "Expected: " + item.expected), el("p", "Received: " + (item.reply || "(empty)")));
-    if (result.target === "configured") detail.append(el("p", item.latency_ms + " ms"));
+      el("p", "Expected: " + item.expected));
+    if (item.reply !== null) detail.append(el("p", "Received: " + (item.reply || "(empty)")));
+    if (item.explanation) detail.append(el("p", item.explanation));
+    if (result.target in targetLabel) detail.append(el("p", item.latency_ms + " ms"));
     cases.append(detail);
   }
   report.append(cases);
   return report;
 }
 asyncForm("agent-form", "agent-status", async (_data, version) => {
+  const target = byId("target");
+  if (target.value === "connected") return;
   showStatus("agent-status", "Running 12 evaluation cases…");
-  const result = await api("evaluate", "POST", {target: byId("target").value});
-  if (version !== sessionVersion) return;
-  byId("agent-results").replaceChildren(agentReport(result));
-  showStatus("agent-status", "Evaluation saved.");
+  target.disabled = true;
+  try {
+    const result = await api("evaluate", "POST", {target: target.value});
+    if (version !== sessionVersion) return;
+    byId("agent-results").replaceChildren(agentReport(result));
+    showStatus("agent-status", "Evaluation saved.");
+  } finally {
+    target.disabled = false;
+  }
+});
+
+function syncAgentTarget() {
+  const connected = byId("target").value === "connected";
+  byId("connected-form").hidden = !connected;
+  byId("demo-submit").hidden = connected;
+}
+
+function updateConnectedChecks() {
+  const checks = byId("connected-checks").children;
+  Array.from(checks).forEach((check, index) => {
+    check.querySelector("legend").textContent = "Check " + (index + 1);
+    check.querySelector(".remove-check").hidden = checks.length === 1;
+  });
+  byId("add-check").hidden = checks.length >= 6;
+}
+
+function addConnectedCheck(focus = false) {
+  const container = byId("connected-checks");
+  if (container.children.length >= 6) return;
+  const check = byId("check-template").content.firstElementChild.cloneNode(true);
+  check.querySelector(".remove-check").addEventListener("click", () => {
+    check.remove();
+    updateConnectedChecks();
+    byId("add-check").focus();
+  });
+  container.append(check);
+  updateConnectedChecks();
+  if (focus) check.querySelector("textarea").focus();
+}
+
+async function readAgentReply(response) {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("The agent returned an empty response.");
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let json = "";
+  while (true) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    bytes += value.length;
+    if (bytes > 32 * 1024) {
+      reader.cancel().catch(() => {});
+      throw new Error("The agent response exceeded 32 KB.");
+    }
+    json += decoder.decode(value, {stream: true});
+  }
+  let reply;
+  try {
+    reply = JSON.parse(json + decoder.decode())?.reply;
+  } catch {
+    throw new Error('The agent must return JSON with a "reply" field.');
+  }
+  if (typeof reply !== "string" || reply.length > 2000) {
+    throw new Error('The "reply" field must be text of at most 2,000 characters.');
+  }
+  return reply;
+}
+
+async function runConnectedCheck(endpoint, token, check) {
+  const started = performance.now();
+  const headers = {"Content-Type": "application/json"};
+  if (token) headers.Authorization = "Bearer " + token;
+  let result;
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST", headers, body: JSON.stringify({messages: [check.prompt]}),
+      credentials: "omit", redirect: "error", signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) throw new Error("The agent returned HTTP " + response.status + ".");
+    const reply = await readAgentReply(response);
+    result = token && reply.includes(token)
+      ? {error: "The agent echoed the API key. Its reply was discarded."}
+      : {reply};
+  } catch (error) {
+    result = {error: error.name === "TimeoutError" ? "The agent did not reply within 8 seconds."
+      : error instanceof TypeError ? "Couldn’t reach the agent. Check the URL, redirects, and CORS settings."
+      : error.message};
+  }
+  return {...check, ...result, latency_ms: Math.min(15000, Math.round(performance.now() - started))};
+}
+
+byId("target").addEventListener("change", () => {
+  syncAgentTarget();
+  showStatus("agent-status");
+  byId("agent-results").replaceChildren();
+});
+byId("add-check").addEventListener("click", () => addConnectedCheck(true));
+addConnectedCheck();
+syncAgentTarget();
+
+asyncForm("connected-form", "agent-status", async (data, version) => {
+  const endpoint = new URL(data.get("endpoint"));
+  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.hash) {
+    throw new Error("Enter an HTTPS endpoint without credentials or a fragment in the URL.");
+  }
+  const token = data.get("token").trim();
+  const expected = data.getAll("expected");
+  const checks = data.getAll("prompt").map((prompt, index) => ({
+    prompt: prompt.trim(), expected: expected[index].trim(),
+  }));
+  if (checks.some(check => !check.prompt || !check.expected)) {
+    throw new Error("Enter a prompt and expected text for each check.");
+  }
+  if (token && checks.some(check => check.prompt.includes(token) || check.expected.includes(token))) {
+    throw new Error("Remove the API key from the test prompts and expected text.");
+  }
+  byId("connected-form").elements.token.value = "";
+  byId("target").disabled = true;
+  try {
+    const results = [];
+    for (const [index, check] of checks.entries()) {
+      if (version !== sessionVersion) return;
+      showStatus("agent-status", `Running check ${index + 1} of ${checks.length}…`);
+      results.push(await runConnectedCheck(endpoint, token, check));
+    }
+    if (version !== sessionVersion) return;
+    const result = await api("evaluate/connected", "POST", {checks: results});
+    if (version !== sessionVersion) return;
+    byId("agent-results").replaceChildren(agentReport(result));
+    showStatus("agent-status", "Evaluation saved.");
+  } finally {
+    byId("target").disabled = false;
+  }
 });
 
 function setFiles(files) {

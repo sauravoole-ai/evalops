@@ -135,7 +135,8 @@ async def browser_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        "default-src 'self'; connect-src 'self' https:; img-src 'self' blob:; "
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     )
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
@@ -149,6 +150,18 @@ class Credentials(BaseModel):
 
 class Evaluation(BaseModel):
     target: Literal["baseline", "regression", "configured"]
+
+
+class ConnectedCheck(BaseModel):
+    prompt: str = Field(min_length=1, max_length=1000)
+    expected: str = Field(min_length=1, max_length=300)
+    reply: str | None = Field(default=None, max_length=2000)
+    error: str | None = Field(default=None, max_length=250)
+    latency_ms: int = Field(ge=0, le=15_000)
+
+
+class ConnectedRun(BaseModel):
+    checks: list[ConnectedCheck] = Field(min_length=1, max_length=6)
 
 
 def password_hash(password: str, salt: bytes):
@@ -285,6 +298,30 @@ async def run_agent(payload: Evaluation, user=Depends(current_user)):
     return await run_in_threadpool(save_run, user["id"], "agent", {
         "baseline": "Reference demo", "regression": "Regression demo", "configured": "Configured agent"
     }[payload.target], result)
+
+
+@app.post("/api/evaluate/connected")
+def save_connected_run(payload: ConnectedRun, user=Depends(current_user)):
+    cases = []
+    for index, check in enumerate(payload.checks, start=1):
+        prompt, expected = check.prompt.strip(), check.expected.strip()
+        if not prompt or not expected or (check.reply is not None) == bool(check.error):
+            raise HTTPException(422, "Each check needs a prompt, expected text, and a reply or request error.")
+        if check.error:
+            outcome, explanation = "Error", check.error
+        elif expected.casefold() in check.reply.casefold():
+            outcome, explanation = "Pass", "The reply contains the expected text."
+        else:
+            outcome, explanation = "Fail", "The expected text was missing from the reply."
+        cases.append({"group": "Custom checks", "title": f"Check {index}", "messages": [prompt],
+                      "expected": expected, "reply": check.reply, "outcome": outcome,
+                      "explanation": explanation, "latency_ms": check.latency_ms})
+    passed = sum(case["outcome"] == "Pass" for case in cases)
+    total = len(cases)
+    return save_run(user["id"], "agent", "Connected agent", {
+        "target": "connected", "passed": passed, "total": total, "score": round(100 * passed / total),
+        "groups": {"Custom checks": {"passed": passed, "total": total}}, "cases": cases,
+    })
 
 
 @app.post("/api/image")

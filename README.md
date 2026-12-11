@@ -17,6 +17,12 @@ Upload up to five JPEG, PNG, or WebP images to see frequency-band energy and hig
 
 ## Evaluate an actual agent
 
+Choose **Connect your agent** under **Agent reliability**. Enter the agent's HTTPS URL, an optional Bearer API key, and one to six prompts with expected text. Each check sends `POST {"messages":["Test prompt"]}` and expects JSON `{"reply":"Agent response"}`. A check passes when the reply contains the expected text, ignoring case. Connection errors show up separately from failed checks.
+
+The browser sends these requests directly. Configure the agent API to allow your EvalOps origin (for example, `https://evalops-eja8.onrender.com`), `POST`, `Content-Type`, and `Authorization` in CORS. Use the final endpoint URL because requests do not follow redirects. EvalOps saves prompts, expected text, and replies in the signed-in user's run history. The URL and API key are excluded from the saved run. Custom reports describe the replies received by the browser and are intended for interactive testing.
+
+### Built-in inventory suite for a server-configured agent
+
 Set **EVALOPS_AGENT_URL** on the server to a trusted inventory assistant or adapter. **EVALOPS_AGENT_TOKEN** optionally adds a bearer credential. EvalOps sends a POST with `{"messages":["first user turn","optional follow-up"]}` and expects `{"reply":"answer"}`. The adapter should process each case in a fresh conversation, use the earlier turns as context, and return the final answer. Use this seed inventory:
 
 | Product code | Product | Price | Stock |
