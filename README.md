@@ -37,7 +37,9 @@ python -m pip install -r requirements-train.txt
 python train.py datasets/training datasets/holdout
 ```
 
-A classification-ready model requires real labeled data and evaluation. The app computes signal measurements and abstains when a trained model is absent. The repository ships no dataset, trained weights, or benchmark claims.
+The private Stage‑1 demo loads an experimental Tiny-GenImage baseline by default. Set `EVALOPS_MODEL` to another model path to use your own weights. The app abstains without a usable model.
+
+The bundled baseline was trained on 240 images from [Tiny-GenImage](https://huggingface.co/datasets/TheKernel01/Tiny-GenImage), published by TheKernel01 under CC BY-NC-SA 4.0. Use the bundled weights for the noncommercial academic demo. No source images are bundled. The [benchmark run](https://github.com/sauravoole-ai/evalops/actions/runs/48756182483) holds out Midjourney and records the sampling and metrics. The baseline returned 19 verdicts on 80 images at JPEG quality 92, with one error, and 21 verdicts at quality 65, with four errors. These results apply to that sample.
 
 References: [Any-Resolution AI-Generated Image Detection by Spectral Learning](https://openaccess.thecvf.com/content/CVPR2025/html/Karageorgiou_Any-Resolution_AI-Generated_Image_Detection_by_Spectral_Learning_CVPR_2025_paper.html)
 

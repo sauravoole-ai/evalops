@@ -23,7 +23,7 @@ from reliability import evaluate
 
 ROOT = Path(__file__).resolve().parent
 DB = Path(os.getenv("EVALOPS_DB", ROOT / "evalops.sqlite3"))
-MODEL = Path(os.getenv("EVALOPS_MODEL", ROOT / "model.json"))
+MODEL = Path(os.getenv("EVALOPS_MODEL", ROOT / "models" / "tiny-genimage-baseline.json"))
 ORIGIN = os.getenv("EVALOPS_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
 COOKIE = "evalops_session"
 SESSION_SECONDS = 24 * 60 * 60
