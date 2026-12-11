@@ -1,0 +1,31 @@
+name: Image benchmark
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/image-benchmark.yml
+      - tools/tiny_genimage.py
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-train.txt
+      - run: python tools/tiny_genimage.py
+      - run: |
+          mkdir -p benchmark
+          cp datasets/sampling.json benchmark/
+          python train.py datasets/training datasets/holdout --output benchmark/model.json | tee benchmark/quality92.json
+          python train.py datasets/training datasets/compressed --output benchmark/model-recheck.json | tee benchmark/quality65.json
+          cmp benchmark/model.json benchmark/model-recheck.json
+          rm benchmark/model-recheck.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evalops-academic-image-benchmark
+          path: benchmark/
