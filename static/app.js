@@ -116,6 +116,12 @@ function agentReport(result) {
   report.append(el("div", result.score + "%", "score"));
   report.append(el("p", result.passed + " of " + result.total + " checks passed"
     + (result.target === "configured" ? " on the configured agent" : " on the scripted demo")));
+  const comparison = result.comparison;
+  if (comparison) {
+    const count = comparison.regressions.length;
+    report.append(el("p", count + " new failures compared with run #" + comparison.reference_run_id
+      + " (" + comparison.reference_passed + " passed → " + result.passed + " passed).", "status error"));
+  }
   const groups = el("div", undefined, "groups");
   for (const [name, {passed, total}] of Object.entries(result.groups)) {
     const metric = el("div", undefined, "metric");

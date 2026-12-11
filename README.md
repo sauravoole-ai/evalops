@@ -11,7 +11,7 @@ python -m pip install -r requirements.txt
 python -m uvicorn app:app
 ```
 
-Open http://127.0.0.1:8000 and create a demo account with a password at least ten characters long. Evaluate the **Reference demo**, then the **Regression demo**. The scripted versions pass 12 and 8 checks, respectively. Results list the prompt, expected output, actual output, and outcome for each case. The four dimensions are grounding, instruction following, uncertainty, and conversation context. Run history is scoped to the signed-in account.
+Open http://127.0.0.1:8000 and create a demo account with a password at least ten characters long. Evaluate the **Reference demo**, then the **Regression demo**. The scripted versions pass 12 and 8 checks, respectively. A regression run highlights new failures against the latest saved reference run. Results list the prompt, expected output, actual output, and outcome for each case. The four dimensions are grounding, instruction following, uncertainty, and conversation context. Run history is scoped to the signed-in account.
 
 Upload up to five JPEG, PNG, or WebP images to see frequency-band energy and high-pass residual measurements. The app saves the metrics and displayed result, without retaining the image bytes. Treat unverified software tags as separate evidence.
 

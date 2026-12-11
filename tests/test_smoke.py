@@ -27,6 +27,8 @@ class WorkspaceTest(unittest.TestCase):
                     self.assertEqual((baseline["passed"], baseline["total"]), (12, 12))
                     regression = client.post("/api/evaluate", json={"target": "regression"}).json()
                     self.assertEqual((regression["passed"], regression["total"]), (8, 12))
+                    self.assertEqual(regression["comparison"]["reference_run_id"], baseline["id"])
+                    self.assertEqual(len(regression["comparison"]["regressions"]), 4)
                     self.assertEqual(client.post("/api/image", content=b"not an image").status_code, 422)
                     with io.BytesIO() as image_buffer:
                         Image.new("RGB", (96, 96), color="gray").save(image_buffer, "PNG")

@@ -183,6 +183,21 @@ def session(user=Depends(current_user)):
 
 def save_run(user_id, kind, title, result):
     with database() as db:
+        if kind == "agent" and result["target"] == "regression":
+            baseline = db.execute("""
+                SELECT id, result FROM runs
+                WHERE user_id = ? AND kind = 'agent' AND title = 'Reference demo'
+                ORDER BY id DESC LIMIT 1
+            """, (user_id,)).fetchone()
+            if baseline:
+                reference = json.loads(baseline["result"])
+                previous = {case["title"]: case["outcome"] for case in reference["cases"]}
+                result["comparison"] = {
+                    "reference_run_id": baseline["id"],
+                    "reference_passed": reference["passed"],
+                    "regressions": [case["title"] for case in result["cases"]
+                                    if previous.get(case["title"]) == "Pass" and case["outcome"] != "Pass"],
+                }
         run_id = db.execute("INSERT INTO runs (user_id, kind, title, result) VALUES (?, ?, ?, ?)",
                             (user_id, kind, title, json.dumps(result))).lastrowid
     return {"id": run_id, **result}
