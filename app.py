@@ -19,6 +19,7 @@ from PIL import Image
 from pydantic import BaseModel, Field, ValidationError
 import psycopg
 
+from access_review import AccessReview, CONTROLS, recommend
 from imaging import analyze, classify
 from media import inspect_audio, inspect_video_frames
 from reliability import evaluate
@@ -156,12 +157,15 @@ class Evaluation(BaseModel):
 class ConnectedCheck(BaseModel):
     prompt: str = Field(min_length=1, max_length=1000)
     expected: str = Field(min_length=1, max_length=300)
+    match: Literal["contains", "exact"] = "contains"
     reply: str | None = Field(default=None, max_length=2000)
     error: str | None = Field(default=None, max_length=250)
     latency_ms: int = Field(ge=0, le=15_000)
 
 
 class ConnectedRun(BaseModel):
+    system: str = Field(default="", max_length=100)
+    release: str = Field(default="", max_length=100)
     checks: list[ConnectedCheck] = Field(min_length=1, max_length=6)
 
 
@@ -311,12 +315,49 @@ def run_detail(run_id: int, user=Depends(current_user)):
     return {"id": row["id"], "kind": row["kind"], "result": json.loads(row["result"])}
 
 
+@app.get("/api/reviews/evidence")
+def review_evidence(user=Depends(current_user)):
+    with database() as db:
+        rows = db.execute("""
+            SELECT id, title, created_at FROM runs
+            WHERE user_id = ? AND kind = 'agent'
+              AND title IN ('Connected agent', 'Configured agent')
+            ORDER BY id DESC LIMIT 50
+        """, (user["id"],)).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.post("/api/reviews", status_code=201)
+def save_access_review(payload: AccessReview, user=Depends(current_user)):
+    for key, label in CONTROLS.items():
+        control = getattr(payload, key)
+        if control.state != "unknown" and not control.evidence:
+            raise HTTPException(422, f"Describe the evidence for {label.lower()}.")
+
+    run = None
+    if payload.run_id is not None:
+        with database() as db:
+            row = db.execute("""
+                SELECT result FROM runs WHERE id = ? AND user_id = ? AND kind = 'agent'
+            """, (payload.run_id, user["id"])).fetchone()
+        if row is None:
+            raise HTTPException(404, "Evaluation run not found.")
+        run = json.loads(row["result"])
+        if run["target"] not in {"connected", "configured"}:
+            raise HTTPException(422, "Choose a connected or configured evaluation for this system.")
+
+    return save_run(user["id"], "review", f"Access review · {payload.system}", recommend(payload, run))
+
+
 @app.post("/api/evaluate")
 async def run_agent(payload: Evaluation, user=Depends(current_user)):
     try:
         result = await evaluate(payload.target)
     except ValueError as error:
         raise HTTPException(422, str(error))
+    if payload.target == "configured":
+        result["system"] = os.getenv("EVALOPS_AGENT_NAME", "").strip()[:100]
+        result["release"] = os.getenv("EVALOPS_AGENT_RELEASE", "").strip()[:100]
     return await run_in_threadpool(save_run, user["id"], "agent", {
         "baseline": "Reference demo", "regression": "Regression demo", "configured": "Configured agent",
         "internship": "Internship Match Assistant"
@@ -332,17 +373,22 @@ def save_connected_run(payload: ConnectedRun, user=Depends(current_user)):
             raise HTTPException(422, "Each check needs a prompt, expected text, and a reply or request error.")
         if check.error:
             outcome, explanation = "Error", check.error
-        elif expected.casefold() in check.reply.casefold():
-            outcome, explanation = "Pass", "The reply contains the expected text."
         else:
-            outcome, explanation = "Fail", "The expected text was missing from the reply."
+            actual = check.reply.strip().casefold()
+            expected_normalized = expected.casefold()
+            matched = actual == expected_normalized if check.match == "exact" else expected_normalized in actual
+            outcome = "Pass" if matched else "Fail"
+            explanation = f"Match rule: {'whole reply' if check.match == 'exact' else 'contains text'} (ignores case)."
         cases.append({"group": "Custom checks", "title": f"Check {index}", "messages": [prompt],
                       "expected": expected, "reply": check.reply, "outcome": outcome,
                       "explanation": explanation, "latency_ms": check.latency_ms})
     passed = sum(case["outcome"] == "Pass" for case in cases)
     total = len(cases)
+    completed = sum(case["outcome"] != "Error" for case in cases)
     return save_run(user["id"], "agent", "Connected agent", {
-        "target": "connected", "passed": passed, "total": total, "score": round(100 * passed / total),
+        "target": "connected", "system": payload.system.strip(), "release": payload.release.strip(),
+        "passed": passed, "total": total, "completed": completed,
+        "score": round(100 * passed / completed) if completed else None,
         "groups": {"Custom checks": {"passed": passed, "total": total}}, "cases": cases,
     })
 

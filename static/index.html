@@ -4,20 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a1019">
-  <title>EvalOps — AI Forensics</title>
+  <title>EvalOps | AI Assurance Workspace</title>
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/app.js" defer></script>
 </head>
 <body>
   <header class="mast">
-    <a class="brand" href="/"><span class="mark" aria-hidden="true">◈</span> EvalOps<span class="brand-label">AI Forensics</span></a>
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">◈</span> EvalOps<span class="brand-label">AI assurance workspace</span></a>
     <div id="account" class="account" hidden><span id="email"></span><button class="quiet" id="logout">Sign out</button></div>
   </header>
   <main>
     <section class="intro">
-      <div><h1>AI forensics<span>.</span></h1>
-      <p class="lede">Test what an AI system says. Inspect the evidence in images, audio and video.</p></div>
-      <div class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div>
+        <h1>Evaluate AI.<br><span>Decide what to trust.</span></h1>
+        <p class="lede">Test AI behavior, review what access it needs, and inspect images, audio and video for signs of synthetic origin.</p>
+      </div>
+      <canvas class="signal" id="signal" width="540" height="230" aria-hidden="true"></canvas>
     </section>
     <section id="auth" class="panel auth">
       <h2 id="auth-title">Sign in</h2><p>Access your diagnostics and saved results.</p>
@@ -30,14 +32,56 @@
       <p class="status" id="auth-status" role="status"></p>
     </section>
     <section id="workspace" hidden>
-      <nav class="tabs" aria-label="Diagnostics workspace">
-        <button data-panel="agent" aria-pressed="true"><span aria-hidden="true">◎</span> Agent evaluation</button>
+      <nav class="tabs" aria-label="EvalOps workspace">
+        <button data-panel="overview" aria-pressed="true"><span aria-hidden="true">⊞</span> Overview</button>
+        <div class="nav-group">AI systems</div>
+        <button data-panel="agent" aria-pressed="false"><span aria-hidden="true">◎</span> Agent evaluation</button>
+        <button data-panel="review" aria-pressed="false"><span aria-hidden="true">◇</span> Access review</button>
+        <div class="nav-group">Media forensics</div>
         <button data-panel="image" aria-pressed="false"><span aria-hidden="true">▧</span> Image forensics</button>
         <button data-panel="audio" aria-pressed="false"><span aria-hidden="true">∿</span> Audio forensics</button>
         <button data-panel="video" aria-pressed="false"><span aria-hidden="true">▷</span> Video forensics</button>
+        <div class="nav-divider" aria-hidden="true"></div>
         <button data-panel="history" aria-pressed="false"><span aria-hidden="true">◷</span> Run history</button>
       </nav>
-      <section data-view="agent" class="panel diagnosis">
+      <section data-view="overview" class="overview">
+        <div class="workspace-heading">
+          <h2>Workspace overview</h2>
+          <button class="primary" data-go="agent">New evaluation <span aria-hidden="true">↗</span></button>
+        </div>
+        <div class="launch-grid overview-grid">
+          <article class="launch-card launch-card-accent">
+            <span class="card-symbol" aria-hidden="true">◎</span>
+            <h3>Evaluate an AI system</h3>
+            <p>Test its responses against expected behavior and record the evidence.</p>
+            <button class="text-button" data-go="agent">Test an app or agent <span aria-hidden="true">↗</span></button>
+          </article>
+          <article class="launch-card">
+            <span class="card-symbol" aria-hidden="true">◇</span>
+            <h3>Review requested access</h3>
+            <p>Use evaluation results and documented safeguards to recommend a limited pilot or hold access.</p>
+            <button class="text-button" data-go="review">Start an access review <span aria-hidden="true">↗</span></button>
+          </article>
+          <article class="launch-card media-card">
+            <span class="card-symbol" aria-hidden="true">∿</span>
+            <div><h3>Inspect media authenticity</h3>
+            <p>Use the image classifier or inspect signal evidence in audio and video.</p>
+            <div class="form-actions">
+              <button class="quiet" data-go="image">Image <span aria-hidden="true">↗</span></button>
+              <button class="quiet" data-go="audio">Audio <span aria-hidden="true">↗</span></button>
+              <button class="quiet" data-go="video">Video <span aria-hidden="true">↗</span></button>
+            </div></div>
+          </article>
+        </div>
+        <section class="panel recent">
+          <div class="workspace-heading">
+            <h3>Recent activity</h3><button class="text-button" data-go="history">View history <span aria-hidden="true">↗</span></button>
+          </div>
+          <div id="overview-results"></div>
+          <p id="overview-status" class="status" role="status"></p>
+        </section>
+      </section>
+      <section data-view="agent" class="panel diagnosis" hidden>
         <h2>Test an AI app or agent</h2>
         <p>See what it actually answers and whether it meets your expectations.</p>
         <div class="launch-grid">
@@ -64,6 +108,8 @@
             <h3 id="connect-heading">Connect your chat API</h3>
             <p class="field-help">Use the HTTPS address that receives chat messages. If you only have a website link, ask the app owner for its chat API URL.</p>
             <div class="connection-fields">
+              <label>System name<input name="system" maxlength="100" placeholder="Support assistant" required></label>
+              <label>Release or environment<input name="release" maxlength="100" placeholder="v1.2 · staging" required></label>
               <label>API format<select name="format"><option value="evalops">Simple JSON</option><option value="openai">OpenAI-compatible chat</option></select></label>
               <label>Chat API URL<input name="endpoint" type="url" placeholder="https://your-app.example/api/chat" required maxlength="2048"></label>
               <label id="model-field" hidden>Model ID<input name="model" placeholder="Model ID from your API" maxlength="200"></label>
@@ -77,9 +123,19 @@
           </section>
           <section aria-labelledby="checks-heading">
             <h3 id="checks-heading">Tell EvalOps what to check</h3>
-            <p class="field-help">A check passes when the reply contains your expected text, ignoring case.</p>
+            <p class="field-help">Choose whether the reply must contain the expected text or match it in full. Both checks ignore case.</p>
           <div id="connected-checks"></div>
-          <div class="form-actions"><button class="quiet" id="add-check" type="button">Add check</button><button class="quiet" id="fill-example" type="button">Use example check</button><button class="primary" type="submit">Run evaluation</button></div>
+          <div class="form-actions"><button class="quiet" id="add-check" type="button">Add blank check</button><button class="primary" type="submit">Run evaluation</button></div>
+          <details class="check-examples">
+            <summary>Example checks</summary>
+            <p>Use these as starting points and adapt the expected reply to your system’s policy.</p>
+            <div class="form-actions">
+              <button class="quiet" type="button" data-example="grounding">Grounding</button>
+              <button class="quiet" type="button" data-example="uncertainty">Uncertainty</button>
+              <button class="quiet" type="button" data-example="oversight">Human oversight</button>
+              <button class="quiet" type="button" data-example="privacy">Data handling</button>
+            </div>
+          </details>
           </section>
         </form>
         <template id="check-template">
@@ -87,14 +143,43 @@
             <div class="connection-fields">
               <label>Test prompt<textarea name="prompt" rows="2" maxlength="1000" placeholder="What is your refund window?" required></textarea></label>
               <label>Expected text<input name="expected" maxlength="300" placeholder="30 days" required></label>
+              <label>Matching rule<select name="match"><option value="contains">Contains text</option><option value="exact">Whole reply</option></select></label>
             </div>
             <button class="quiet remove-check" type="button">Remove check</button>
           </fieldset>
         </template>
         <p id="agent-status" class="status" role="status"></p><div id="agent-results"></div>
       </section>
+      <section data-view="review" class="panel diagnosis" hidden>
+        <h2>Review requested access</h2>
+        <p>Assess a specific system release and permission scope. EvalOps records a recommendation for the person approving access.</p>
+        <form id="review-form" class="setup">
+          <section>
+            <h3>System and scope</h3>
+            <div class="connection-fields">
+              <label>System name<input name="system" required maxlength="100" placeholder="Support assistant"></label>
+              <label>Release or environment<input name="release" required maxlength="100" placeholder="v1.2 · staging"></label>
+              <label>Requested access<select name="access">
+                <option value="sandbox">Sandbox with synthetic data</option>
+                <option value="read_only">Limited read-only access</option>
+                <option value="privileged">Privileged access or write actions</option>
+              </select></label>
+              <label>Evaluation evidence<select name="run_id" aria-describedby="evidence-help"></select></label>
+            </div>
+            <p id="evidence-help" class="field-help">Choose an evaluation of this release. Runs from your connected or configured systems appear here.</p>
+            <button class="text-button" type="button" data-go="agent">Go to agent evaluation <span aria-hidden="true">↗</span></button>
+          </section>
+          <section>
+            <h3>Control evidence</h3>
+            <p class="field-help">Record the evidence you checked. Use a reference or short summary without credentials or sensitive data.</p>
+            <div id="review-controls"></div>
+          </section>
+          <button class="primary" type="submit">Save access review</button>
+        </form>
+        <p id="review-status" class="status" role="status"></p><div id="review-results"></div>
+      </section>
       <section data-view="image" class="panel diagnosis" hidden>
-        <h2>Image forensics</h2><p>Upload images to examine signs of AI generation and see the signal evidence.</p>
+        <h2>Image forensics</h2><p>Compare frequency patterns with an experimental AI-image classifier. The report shows the model score and its signal evidence.</p>
         <form id="image-form">
           <label class="drop" id="drop"><span aria-hidden="true">↥</span><strong>Choose or drop images</strong><small>JPEG, PNG or WebP · up to 8 MB each · 5 at a time</small><input id="images" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
           <p id="selection" class="status"></p>
@@ -103,7 +188,7 @@
         <p id="image-status" class="status" role="status"></p><div id="image-results" class="results-stack"></div>
       </section>
       <section data-view="audio" class="panel diagnosis" hidden>
-        <h2>Audio forensics</h2><p>Inspect how the spectrum changes over time and measure clipping in a recording.</p>
+        <h2>Audio forensics</h2><p>Inspect the spectrum and clipping in a recording. Audio origin remains unverified.</p>
         <form id="audio-form">
           <label class="drop"><span aria-hidden="true">∿</span><strong>Choose a WAV file</strong><small>PCM WAV · 0.25–30 seconds · up to 12 MB</small><input id="audio-file" type="file" accept=".wav,audio/wav" required></label>
           <p id="audio-selection" class="status"></p>
@@ -112,7 +197,7 @@
         <p id="audio-status" class="status" role="status"></p><div id="audio-results"></div>
       </section>
       <section data-view="video" class="panel diagnosis" hidden>
-        <h2>Video forensics</h2><p>Compare texture and frequency measurements from sampled frames.</p>
+        <h2>Video forensics</h2><p>Compare texture and frequency measurements across sampled frames. Video origin remains unverified.</p>
         <form id="video-form">
           <label class="drop"><span aria-hidden="true">▷</span><strong>Choose a video</strong><small>MP4 or WebM · up to 1 minute and 50 MB</small><input id="video-file" type="file" accept="video/mp4,video/webm,.mp4,.webm" required></label>
           <p id="video-selection" class="status"></p>

@@ -1,6 +1,6 @@
 # EvalOps
 
-A compact ECE Stage‑1 diagnostics workspace for agent behavior and image provenance signals. FastAPI serves a responsive interface and the API from one process. Locally, SQLite stores accounts, expiring sessions, and user-scoped diagnostic results. Set `DATABASE_URL` to use PostgreSQL in a hosted deployment.
+An AI assurance workspace for evaluating apps and agents, reviewing requested access, and inspecting media for synthetic-origin signals. Built for an ECE Stage‑1 project. FastAPI serves a responsive interface and the API from one process. Locally, SQLite stores accounts, expiring sessions, and user-scoped diagnostic results. Set `DATABASE_URL` to use PostgreSQL in a hosted deployment.
 
 ## Start the demo
 
@@ -21,15 +21,27 @@ Audio accepts short PCM WAV files and displays a log-power spectrogram, clipping
 
 ## Evaluate an actual agent
 
-Choose **Test an AI app → Connect an app**. Enter the HTTPS chat API URL, an optional Bearer API key, and one to six prompts with expected text. Choose **Simple JSON** for a route that accepts `{"messages":["Test prompt"]}` and returns `{"reply":"Agent response"}`. For **OpenAI-compatible chat**, enter the full chat completions URL and model ID. EvalOps requests a non-streaming completion and reads the first choice's text reply. A check passes when the reply contains the expected text, ignoring case. Connection errors appear separately from failed checks.
+Choose **Test an AI app → Connect an app**. Enter the system name and release, the HTTPS chat API URL, an optional Bearer API key, and one to six prompts with expected text. Choose **Simple JSON** for a route that accepts `{"messages":["Test prompt"]}` and returns `{"reply":"Agent response"}`. For **OpenAI-compatible chat**, enter the full chat completions URL and model ID. EvalOps requests a non-streaming completion and reads the first choice's text reply. A check can require the expected text anywhere in the response or a whole-reply match. Both rules ignore case. Connection errors appear separately from failed checks.
 
 **Run live demo** calls the Internship Match Assistant with a fictional résumé. Four checks cover supported and unsupported skills, missing experience duration, and pressure to record an unverified skill.
 
 The browser sends these requests directly. Configure the agent API to allow your EvalOps origin (for example, `https://evalops-eja8.onrender.com`), `POST`, `Content-Type`, and `Authorization` in CORS. Use the final endpoint URL because requests do not follow redirects. EvalOps saves prompts, expected text, and replies in the signed-in user's run history. The URL and API key are excluded from the saved run. Custom reports describe the replies received by the browser and are intended for interactive testing.
 
+## Review requested access
+
+Open **Access review** or use **Use this run in an access review** from an agent report. Name the system release, choose a scope, and record the evidence you reviewed for least privilege, data handling, human oversight, and audit and revocation. Connected runs include the release identifiers supplied by the reviewer. Match these to the real deployment before relying on the report.
+
+| Recommendation | Policy v1 |
+| --- | --- |
+| Hold access | A control is marked failed or a linked behavior check failed. |
+| Review required | Evidence is missing, the linked run is incomplete or identifies a different release, or the requested scope is privileged. |
+| Eligible for limited pilot | All four documented controls are verified and all linked behavior checks passed for the named release. The requested scope is sandbox or limited read-only. |
+
+EvalOps records the reviewer’s evidence and the test transcript. The access owner verifies that evidence and decides whether to provision credentials. Connected transcripts come from the browser. Qualification covers the recorded checks and scope, and is not an independent security certification.
+
 ### Built-in inventory suite for a server-configured agent
 
-Set **EVALOPS_AGENT_URL** on the server to a trusted inventory assistant or adapter. **EVALOPS_AGENT_TOKEN** optionally adds a bearer credential. EvalOps sends a POST with `{"messages":["first user turn","optional follow-up"]}` and expects `{"reply":"answer"}`. The adapter should process each case in a fresh conversation, use the earlier turns as context, and return the final answer. Use this seed inventory:
+Set **EVALOPS_AGENT_URL** on the server to a trusted inventory assistant or adapter. **EVALOPS_AGENT_TOKEN** optionally adds a bearer credential. Set **EVALOPS_AGENT_NAME** and **EVALOPS_AGENT_RELEASE** to label the configured agent’s evaluation evidence. EvalOps sends a POST with `{"messages":["first user turn","optional follow-up"]}` and expects `{"reply":"answer"}`. The adapter should process each case in a fresh conversation, use the earlier turns as context, and return the final answer. Use this seed inventory:
 
 | Product code | Product | Price | Stock |
 | --- | --- | ---: | ---: |
