@@ -21,14 +21,16 @@ import psycopg
 
 from access_review import AccessReview, CONTROLS, recommend
 from guided_checks import GUIDES, assess, public_guides
-from imaging import analyze, classify
+from imaging import analyze_with_dimensions, classify
 from media import inspect_audio, inspect_video_frames
 from reliability import evaluate
 
 ROOT = Path(__file__).resolve().parent
 DATABASE_URL = os.getenv("DATABASE_URL")
 DB = Path(os.getenv("EVALOPS_DB", ROOT / "evalops.sqlite3"))
-MODEL = Path(os.getenv("EVALOPS_MODEL", ROOT / "models" / "tiny-genimage-baseline.json"))
+BASELINE_MODEL = ROOT / "models" / "tiny-genimage-baseline.json"
+MODEL = Path(os.getenv("EVALOPS_MODEL", BASELINE_MODEL)).resolve()
+BASELINE_MIN_SHORT_EDGE = 128
 ORIGIN = os.getenv("EVALOPS_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
 COOKIE = "evalops_session"
 SESSION_SECONDS = 24 * 60 * 60
@@ -431,17 +433,22 @@ async def run_image(request: Request, user=Depends(current_user)):
             raise HTTPException(413, "Each image must be under 8 MB.")
         data.extend(chunk)
     try:
-        features, marker = await run_in_threadpool(analyze, bytes(data))
+        features, marker, (width, height) = await run_in_threadpool(analyze_with_dimensions, bytes(data))
     except (ValueError, OSError, SyntaxError, Image.DecompressionBombError) as error:
         detail = str(error) if type(error) is ValueError and str(error).startswith("Images") else "Upload a supported still JPEG, PNG or WebP."
         raise HTTPException(422, detail)
-    try:
-        score, verdict = await run_in_threadpool(classify, features, MODEL)
-    except (ValueError, OSError, KeyError, TypeError):
-        logging.getLogger(__name__).exception("Unable to load image model")
-        score, verdict = None, "Inconclusive"
+    score, verdict = None, "Inconclusive"
+    minimum_edge = None
+    if MODEL == BASELINE_MODEL and min(width, height) < BASELINE_MIN_SHORT_EDGE:
+        minimum_edge = BASELINE_MIN_SHORT_EDGE
+    else:
+        try:
+            score, verdict = await run_in_threadpool(classify, features, MODEL)
+        except (ValueError, OSError, KeyError, TypeError):
+            logging.getLogger(__name__).exception("Unable to load image model")
     filename = (request.query_params.get("name") or "Image")[:120]
     result = {"name": filename, "features": features, "metadata_marker": marker,
+              "width": width, "height": height, "score_min_short_edge": minimum_edge,
               "sha256": hashlib.sha256(data).hexdigest(),
               "score": None if score is None else round(score * 100, 1), "verdict": verdict}
     return await run_in_threadpool(save_run, user["id"], "image", filename, result)

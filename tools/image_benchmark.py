@@ -4,9 +4,10 @@ import argparse
 import hashlib
 import io
 import json
+from functools import partial
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from imaging import analyze, classify
 
@@ -28,13 +29,14 @@ def indexed_images(directory):
     return images
 
 
-def resize_and_compress(data):
-    with Image.open(io.BytesIO(data)) as image:
-        scale = min(1, 96 / min(image.size))
+def resize_and_compress(data, short_edge=96, quality=65):
+    with Image.open(io.BytesIO(data)) as source:
+        image = ImageOps.exif_transpose(source).convert("RGB")
+        scale = min(1, short_edge / min(image.size))
         size = tuple(round(side * scale) for side in image.size)
         resized = image.resize(size, Image.Resampling.LANCZOS)
         output = io.BytesIO()
-        resized.save(output, format="JPEG", quality=65)
+        resized.save(output, format="JPEG", quality=quality)
         return output.getvalue()
 
 
@@ -78,6 +80,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", type=Path, help="Directory with paired holdout/ and compressed/ samples.")
     parser.add_argument("--model", type=Path, default=Path("models/tiny-genimage-baseline.json"))
+    parser.add_argument("--small-model", type=Path, help="Compare a candidate against the fixed baseline on resized inputs.")
     options = parser.parse_args()
     if not options.model.is_file():
         parser.error(f"Model file does not exist: {options.model}")
@@ -99,12 +102,28 @@ def main():
     external = {("camera", path.name): path for path in sorted((options.dataset / "external_camera").glob("*.jpg"))}
     if len(external) != 40:
         parser.error("Expected 40 photographs in the external_camera sample.")
-    print(json.dumps({
+    report = {
         "model_sha256": hashlib.sha256(options.model.read_bytes()).hexdigest(),
         "samples_by_class": {label: sum(key[0] == label for key in reference) for label in LABELS},
         "conditions": metrics,
         "external_camera_jpeg_92": summarize(evaluate(external, options.model)),
-    }, indent=2))
+    }
+    if options.small_model:
+        if not options.small_model.is_file():
+            parser.error(f"Candidate model file does not exist: {options.small_model}")
+        report["small_model_sha256"] = hashlib.sha256(options.small_model.read_bytes()).hexdigest()
+        comparisons = {}
+        for short_edge in (80, 96, 112):
+            transform = partial(resize_and_compress, short_edge=short_edge)
+            comparisons[str(short_edge)] = {
+                label: {
+                    "baseline": summarize(evaluate(paths, options.model, transform)),
+                    "candidate": summarize(evaluate(paths, options.small_model, transform)),
+                }
+                for label, paths in (("holdout", reference), ("external_camera", external))
+            }
+        report["small_image_comparison"] = comparisons
+    print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":

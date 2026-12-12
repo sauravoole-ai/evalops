@@ -93,6 +93,23 @@ One run with the shipped model produced these results:
 
 The resize condition produced 77 inconclusive results. The external photo sample is narrow in subject matter and measures false positives only. This experiment covers one held-out generator and two photo collections.
 
+### Small-image handling
+
+The bundled classifier reports **Inconclusive** for a short edge below 128 pixels and returns the DSP measurements with a suggestion to upload the original. The table above evaluates raw model decisions before this size check. A custom model set through `EVALOPS_MODEL` keeps its existing scoring behavior.
+
+We tested a logistic regression trained on 80, 96 and 112 px copies with JPEG quality varied across 65, 85 and 95. At 96 px and JPEG 65, the candidate matched the baseline on the original 80-image holdout. On a fresh sample of 80 Tiny-GenImage images and 40 external pet photos, it gave one verdict: it mislabeled a real photo. The bundled model weights remain the original benchmark weights.
+
+To reproduce the small-image experiment:
+
+```bash
+python -m pip install -r requirements-train.txt
+python tools/tiny_genimage.py --output datasets/development
+python tools/tiny_genimage.py --holdout-only --fresh-holdout --output datasets/fresh
+python train.py datasets/development/training datasets/development/holdout --small-images --output datasets/small-image-candidate.json
+python -m tools.image_benchmark datasets/development --small-model datasets/small-image-candidate.json
+python -m tools.image_benchmark datasets/fresh --small-model datasets/small-image-candidate.json
+```
+
 References: [Any-Resolution AI-Generated Image Detection by Spectral Learning](https://openaccess.thecvf.com/content/CVPR2025/html/Karageorgiou_Any-Resolution_AI-Generated_Image_Detection_by_Spectral_Learning_CVPR_2025_paper.html)
 
 ## Repository checks

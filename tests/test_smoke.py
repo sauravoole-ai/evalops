@@ -10,6 +10,39 @@ import app
 
 
 class WorkspaceTest(unittest.TestCase):
+    def test_bundled_classifier_preserves_signals_on_small_images(self):
+        old_db, old_model = app.DB, app.MODEL
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                app.DB = Path(directory) / "test.sqlite3"
+                app.MODEL = app.BASELINE_MODEL
+                with TestClient(app.app, base_url=app.ORIGIN, headers={"Origin": app.ORIGIN}) as client:
+                    client.post("/api/signup", json={
+                        "email": "image-review@example.test", "password": "test-password-123",
+                    })
+
+                    def upload(width, height):
+                        buffer = io.BytesIO()
+                        Image.new("RGB", (width, height), color="gray").save(buffer, "PNG")
+                        response = client.post("/api/image?name=sample.png", content=buffer.getvalue())
+                        self.assertEqual(response.status_code, 200)
+                        return response.json()
+
+                    small = upload(480, 96)
+                    self.assertEqual((small["width"], small["height"]), (480, 96))
+                    self.assertEqual(small["score_min_short_edge"], 128)
+                    self.assertIsNone(small["score"])
+                    self.assertEqual(small["verdict"], "Inconclusive")
+                    self.assertEqual(len(small["features"]), 10)
+                    saved = client.get(f"/api/runs/{small['id']}").json()["result"]
+                    self.assertEqual(saved["score_min_short_edge"], 128)
+
+                    boundary = upload(128, 480)
+                    self.assertIsNone(boundary["score_min_short_edge"])
+                    self.assertIsNotNone(boundary["score"])
+        finally:
+            app.DB, app.MODEL = old_db, old_model
+
     def test_diagnostics_save_to_the_right_account(self):
         old_db, old_model = app.DB, app.MODEL
         try:

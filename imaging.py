@@ -16,6 +16,11 @@ MAX_PIXELS = 24_000_000
 
 
 def analyze(data: bytes) -> tuple[dict, str | None]:
+    features, marker, _ = analyze_with_dimensions(data)
+    return features, marker
+
+
+def analyze_with_dimensions(data: bytes) -> tuple[dict, str | None, tuple[int, int]]:
     with Image.open(io.BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as source:
         width, height = source.size
         if width * height > MAX_PIXELS:
@@ -57,7 +62,7 @@ def analyze(data: bytes) -> tuple[dict, str | None]:
     values = [*bands, slope, float(np.max(radial[4:] / np.maximum(radial[3:-1], 1e-12))),
               float(np.mean(np.abs(dx))), float(np.mean(np.abs(dy))),
               float(np.sqrt(np.mean(residual ** 2))), float(np.quantile(np.abs(residual), 0.95))]
-    return dict(zip(NAMES, values)), marker
+    return dict(zip(NAMES, values)), marker, (width, height)
 
 
 def classify(features: dict, model_path: Path) -> tuple[float | None, str]:

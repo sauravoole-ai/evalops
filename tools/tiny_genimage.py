@@ -47,11 +47,11 @@ def save_jpegs(samples):
             pass
 
 
-def collect(split, directory, quota, held_out):
+def collect(split, directory, quota, held_out, *, start=0):
     selected = {"camera": [], "generated": []}
     generators = set()
     samples = []
-    for offset in range(0, 2400, 100):
+    for offset in range(start, 2400, 100):
         entries = rows(DATASET, split, offset, 100)
         if not entries:
             break
@@ -82,9 +82,9 @@ def collect(split, directory, quota, held_out):
     raise RuntimeError(f"Could not fill {split} quotas.")
 
 
-def collect_external_camera(directory):
+def collect_external_camera(directory, *, start=0):
     dataset = "timm/oxford-iiit-pet"
-    entries = rows(dataset, "test", 0, 40)
+    entries = rows(dataset, "test", start, 40)
     if len(entries) != 40 or any(min(entry["row"]["image"][axis] for axis in ("height", "width")) < 64
                                  for entry in entries):
         raise RuntimeError("Expected 40 usable photographs in the external sample.")
@@ -98,11 +98,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("datasets"))
     parser.add_argument("--holdout-only", action="store_true")
+    parser.add_argument("--fresh-holdout", action="store_true",
+                        help="Sample later validation rows and a separate block of pet photos.")
     args = parser.parse_args()
     root = args.output
     metadata = {"dataset": DATASET}
     if not args.holdout_only:
         metadata["training"] = collect("train", root / "training", 120, False)
-    metadata["holdout"] = collect("validation", root / "holdout", 40, True)
-    metadata["external_camera"] = collect_external_camera(root / "external_camera")
+    metadata["holdout"] = collect("validation", root / "holdout", 40, True,
+                                  start=600 if args.fresh_holdout else 0)
+    metadata["external_camera"] = collect_external_camera(root / "external_camera",
+                                                         start=40 if args.fresh_holdout else 0)
     (root / "sampling.json").write_text(json.dumps(metadata, indent=2) + "\n")

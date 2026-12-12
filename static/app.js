@@ -594,9 +594,13 @@ function imageReport(result) {
   const title = el("div", undefined, "report-title");
   title.append(el("h3", result.name), el("span", result.verdict, "quiet"));
   report.append(title);
-  report.append(el("p", result.score === null
-    ? "DSP features measured. A trained classifier is needed to estimate AI likelihood."
-    : "Experimental image model score: " + result.score + "%. Image origin remains unverified."));
+  if (result.score_min_short_edge) {
+    report.append(el("p", `This image is ${result.width} × ${result.height} px. The classifier needs at least ${result.score_min_short_edge} px on the shorter side. Try the original file before it was resized.`, "status pending"));
+  } else if (result.score === null) {
+    report.append(el("p", "Signal measurements are available. A classifier score is unavailable."));
+  } else {
+    report.append(el("p", "Experimental image model score " + result.score + "%. Image origin remains unverified."));
+  }
   if (result.metadata_marker) report.append(el("p", "Unverified software tag: " + result.metadata_marker));
   const bands = el("div", undefined, "bands");
   for (const [key, label] of [["low_band", "Low"], ["mid_band", "Mid"], ["high_band", "High"], ["upper_band", "Upper"]]) {
