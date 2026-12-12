@@ -44,7 +44,7 @@ Set `EVALOPS_BROWSER_TARGETS` to an absolute path to a server-controlled JSON fi
 ]
 ```
 
-Every registered site uses the same questions, scoring rules, and report format. An unknown URL is rejected before browser launch. Saved reports include the exact prompts and bounded captured replies. An agent review may cite a browser check as preliminary reply evidence.
+Every registered site uses the same questions, scoring rules, and report format. An unknown URL is rejected before browser launch. Saved reports include the exact prompts and bounded captured replies. An agent review may cite a browser check as preliminary reply evidence. Run `python -m unittest discover -s tests/browser -v` after installing Chromium to verify the browser path against the two local fixture interfaces.
 
 ## Review requested access
 
