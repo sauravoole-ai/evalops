@@ -44,6 +44,8 @@ function setSession(session) {
   byId("email").textContent = session?.email || "";
   byId("target").querySelector('[value="configured"]').hidden = !session?.agent_configured;
   if (!session) {
+    delete document.querySelector("main").dataset.activeView;
+    setWorkspaceMenu(false);
     byId("auth-form").reset();
     byId("image-form").reset();
     for (const kind of ["audio", "video"]) {
@@ -128,9 +130,38 @@ byId("logout").addEventListener("click", async () => {
   }
 });
 
+const workspaceMenu = byId("workspace-menu");
+const workspaceNav = byId("workspace-nav");
+
+function setWorkspaceMenu(open) {
+  workspaceMenu.setAttribute("aria-expanded", String(open));
+  workspaceNav.classList.toggle("is-open", open);
+}
+
+workspaceMenu.addEventListener("click", () => {
+  setWorkspaceMenu(workspaceMenu.getAttribute("aria-expanded") !== "true");
+});
+
+byId("workspace-home").addEventListener("click", event => {
+  if (byId("workspace").hidden || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  selectPanel("overview");
+  focusPanelHeading();
+});
+
+byId("workspace").addEventListener("keydown", event => {
+  if (event.key !== "Escape" || workspaceMenu.getAttribute("aria-expanded") !== "true") return;
+  setWorkspaceMenu(false);
+  workspaceMenu.focus();
+});
+
 function selectPanel(panel, evidenceId) {
+  document.querySelector("main").dataset.activeView = panel;
+  setWorkspaceMenu(false);
   document.querySelectorAll("[data-panel]").forEach(button => {
-    button.setAttribute("aria-pressed", String(button.dataset.panel === panel));
+    const active = button.dataset.panel === panel;
+    button.setAttribute("aria-pressed", String(active));
+    if (active) byId("workspace-location").textContent = button.lastChild.textContent.trim();
   });
   document.querySelectorAll("[data-view]").forEach(view => {
     view.hidden = view.dataset.view !== panel;
@@ -143,7 +174,7 @@ function selectPanel(panel, evidenceId) {
 document.querySelectorAll("[data-panel], [data-go]").forEach(button => {
   button.addEventListener("click", () => {
     selectPanel(button.dataset.panel || button.dataset.go);
-    if (button.dataset.go) focusPanelHeading();
+    focusPanelHeading();
   });
 });
 
@@ -151,7 +182,7 @@ function focusPanelHeading() {
   const heading = document.querySelector("[data-view]:not([hidden]) h2");
   heading.tabIndex = -1;
   heading.focus({preventScroll: true});
-  heading.scrollIntoView({block: "nearest"});
+  window.scrollTo(0, 0);
 }
 
 function agentReport(result) {
@@ -193,7 +224,7 @@ function agentReport(result) {
   }
   if (groups.childElementCount) report.append(groups);
   if (result.id && ["connected", "configured", "guided"].includes(result.target)) {
-    const review = el("button", "Use this run in an access review ↗", "text-button");
+    const review = el("button", "Use this run in an access review", "text-button");
     review.addEventListener("click", () => {
       if (result.system && result.release) {
         reviewForm.elements.system.value = result.system;
@@ -808,7 +839,7 @@ function reviewReport(result) {
   }
   if (result.evaluation) {
     const {id, target, passed, failed, errors} = result.evaluation;
-    const link = el("button", `Open evaluation #${id} ↗`, "text-button");
+    const link = el("button", `Open evaluation #${id}`, "text-button");
     link.addEventListener("click", () => openSavedRun({id}, "review-status"));
     report.append(el("h3", "Linked evaluation"),
       el("p", `${passed} passed · ${failed} failed · ${errors} without a scored reply`));

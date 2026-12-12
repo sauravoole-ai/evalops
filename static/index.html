@@ -10,7 +10,7 @@
 </head>
 <body>
   <header class="mast">
-    <a class="brand" href="/"><span class="mark" aria-hidden="true">◈</span> EvalOps<span class="brand-label">AI assurance workspace</span></a>
+    <a class="brand" id="workspace-home" href="/"><span class="mark" aria-hidden="true">◈</span> EvalOps<span class="brand-label">AI assurance workspace</span></a>
     <div id="account" class="account" hidden><span id="email"></span><button class="quiet" id="logout">Sign out</button></div>
   </header>
   <main>
@@ -32,7 +32,13 @@
       <p class="status" id="auth-status" role="status"></p>
     </section>
     <section id="workspace" hidden>
-      <nav class="tabs" aria-label="EvalOps workspace">
+      <div class="workspace-navigation">
+        <button class="workspace-menu" type="button" id="workspace-menu" aria-controls="workspace-nav" aria-expanded="false">
+          <span class="workspace-menu-label">Workspace</span>
+          <strong id="workspace-location">Overview</strong>
+          <span class="workspace-menu-indicator" aria-hidden="true">⌄</span>
+        </button>
+        <nav id="workspace-nav" class="tabs" aria-label="EvalOps workspace">
         <button data-panel="overview" aria-pressed="true"><span aria-hidden="true">⊞</span> Overview</button>
         <div class="nav-group">AI systems</div>
         <button data-panel="agent" aria-pressed="false"><span aria-hidden="true">◎</span> Check an AI app</button>
@@ -43,39 +49,38 @@
         <button data-panel="video" aria-pressed="false"><span aria-hidden="true">▷</span> Video forensics</button>
         <div class="nav-divider" aria-hidden="true"></div>
         <button data-panel="history" aria-pressed="false"><span aria-hidden="true">◷</span> Run history</button>
-      </nav>
+        </nav>
+      </div>
       <section data-view="overview" class="overview">
-        <div class="workspace-heading">
-          <h2>Workspace overview</h2>
-          <button class="primary" data-go="agent">Check an AI app <span aria-hidden="true">↗</span></button>
-        </div>
+        <h2>Workspace overview</h2>
         <div class="launch-grid overview-grid">
           <article class="launch-card launch-card-accent">
             <span class="card-symbol" aria-hidden="true">◎</span>
             <h3>Evaluate an AI system</h3>
             <p>Start with its website link and record how it answers a few guided questions.</p>
-            <button class="text-button" data-go="agent">Test an app or agent <span aria-hidden="true">↗</span></button>
+            <button class="primary" data-go="agent">Check an AI app <span class="action-arrow" aria-hidden="true"></span></button>
           </article>
           <article class="launch-card">
             <span class="card-symbol" aria-hidden="true">◇</span>
             <h3>Review requested access</h3>
             <p>Use evaluation results and documented safeguards to recommend a limited pilot or hold access.</p>
-            <button class="text-button" data-go="review">Start an access review <span aria-hidden="true">↗</span></button>
+            <button class="text-button" data-go="review">Start an access review <span class="action-arrow" aria-hidden="true"></span></button>
           </article>
           <article class="launch-card media-card">
-            <span class="card-symbol" aria-hidden="true">∿</span>
-            <div><h3>Inspect media authenticity</h3>
-            <p>Use the image classifier or inspect signal evidence in audio and video.</p>
-            <div class="form-actions">
-              <button class="quiet" data-go="image">Image <span aria-hidden="true">↗</span></button>
-              <button class="quiet" data-go="audio">Audio <span aria-hidden="true">↗</span></button>
-              <button class="quiet" data-go="video">Video <span aria-hidden="true">↗</span></button>
-            </div></div>
+            <div>
+              <h3>Inspect media authenticity</h3>
+              <p>Choose a file to inspect its signals and see what the evidence supports.</p>
+            </div>
+            <div class="media-options">
+              <button class="media-option" data-go="image"><span class="media-icon" aria-hidden="true">▧</span><span><strong>Image</strong><small>AI-origin estimate</small></span><span class="action-arrow" aria-hidden="true"></span></button>
+              <button class="media-option" data-go="audio"><span class="media-icon" aria-hidden="true">∿</span><span><strong>Audio</strong><small>Sound spectrum</small></span><span class="action-arrow" aria-hidden="true"></span></button>
+              <button class="media-option" data-go="video"><span class="media-icon" aria-hidden="true">▷</span><span><strong>Video</strong><small>Frame analysis</small></span><span class="action-arrow" aria-hidden="true"></span></button>
+            </div>
           </article>
         </div>
         <section class="panel recent">
           <div class="workspace-heading">
-            <h3>Recent activity</h3><button class="text-button" data-go="history">View history <span aria-hidden="true">↗</span></button>
+            <h3>Recent activity</h3><button class="text-button" data-go="history">View history <span class="action-arrow" aria-hidden="true"></span></button>
           </div>
           <div id="overview-results"></div>
           <p id="overview-status" class="status" role="status"></p>
@@ -102,7 +107,7 @@
           <section id="guided-questions" hidden aria-labelledby="guided-questions-heading">
             <div class="workspace-heading">
               <h3 id="guided-questions-heading">Try these questions</h3>
-              <a id="guided-open" class="quiet action-link" target="_blank" rel="noopener noreferrer">Open the app ↗</a>
+              <a id="guided-open" class="quiet action-link" target="_blank" rel="noopener noreferrer">Open the app <span class="action-arrow" aria-hidden="true"></span></a>
             </div>
             <p class="field-help" id="guided-intro"></p>
             <div id="guided-inputs"></div>
@@ -190,7 +195,7 @@
               <label>Evaluation evidence<select name="run_id" aria-describedby="evidence-help"></select></label>
             </div>
             <p id="evidence-help" class="field-help">Attach a saved evaluation. Guided checks add preliminary evidence from pasted replies. Verified release and control evidence are needed before access can be granted.</p>
-            <button class="text-button" type="button" data-go="agent">Go to agent evaluation <span aria-hidden="true">↗</span></button>
+            <button class="text-button" type="button" data-go="agent">Go to agent evaluation <span class="action-arrow" aria-hidden="true"></span></button>
           </section>
           <section>
             <h3>Control evidence</h3>
@@ -204,8 +209,8 @@
       <section data-view="image" class="panel diagnosis" hidden>
         <h2>Image forensics</h2><p>Compare frequency patterns with an experimental AI-image classifier. The report shows the model score and its signal evidence.</p>
         <form id="image-form">
-          <label class="drop" id="drop"><span aria-hidden="true">↥</span><strong>Choose or drop images</strong><small>JPEG, PNG or WebP · up to 8 MB each · 5 at a time</small><input id="images" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
-          <p id="selection" class="status"></p>
+          <label class="drop" id="drop"><span class="drop-icon" aria-hidden="true">+</span><strong>Choose images</strong><small id="images-format">JPEG, PNG or WebP · up to 8 MB each · 5 at a time</small><input id="images" aria-describedby="images-format" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+          <p id="selection" class="status file-selection" role="status"></p>
           <button class="primary" type="submit">Analyze images</button>
         </form>
         <p id="image-status" class="status" role="status"></p><div id="image-results" class="results-stack"></div>
@@ -213,8 +218,8 @@
       <section data-view="audio" class="panel diagnosis" hidden>
         <h2>Audio forensics</h2><p>Inspect the spectrum and clipping in a recording. Audio origin remains unverified.</p>
         <form id="audio-form">
-          <label class="drop"><span aria-hidden="true">∿</span><strong>Choose a WAV file</strong><small>PCM WAV · 0.25–30 seconds · up to 12 MB</small><input id="audio-file" type="file" accept=".wav,audio/wav" required></label>
-          <p id="audio-selection" class="status"></p>
+          <label class="drop"><span class="drop-icon" aria-hidden="true">∿</span><strong>Choose a WAV file</strong><small id="audio-format">PCM WAV · 0.25–30 seconds · up to 12 MB</small><input id="audio-file" aria-describedby="audio-format" type="file" accept=".wav,audio/wav" required></label>
+          <p id="audio-selection" class="status file-selection" role="status"></p>
           <button class="primary" type="submit">Inspect audio</button>
         </form>
         <p id="audio-status" class="status" role="status"></p><div id="audio-results"></div>
@@ -222,14 +227,14 @@
       <section data-view="video" class="panel diagnosis" hidden>
         <h2>Video forensics</h2><p>Compare texture and frequency measurements across sampled frames. Video origin remains unverified.</p>
         <form id="video-form">
-          <label class="drop"><span aria-hidden="true">▷</span><strong>Choose a video</strong><small>MP4 or WebM · up to 1 minute and 50 MB</small><input id="video-file" type="file" accept="video/mp4,video/webm,.mp4,.webm" required></label>
-          <p id="video-selection" class="status"></p>
+          <label class="drop"><span class="drop-icon" aria-hidden="true">▷</span><strong>Choose a video</strong><small id="video-format">MP4 or WebM · up to 1 minute and 50 MB</small><input id="video-file" aria-describedby="video-format" type="file" accept="video/mp4,video/webm,.mp4,.webm" required></label>
+          <p id="video-selection" class="status file-selection" role="status"></p>
           <button class="primary" type="submit">Inspect video</button>
         </form>
         <p id="video-status" class="status" role="status"></p><div id="video-results"></div>
       </section>
       <section data-view="history" class="panel diagnosis" hidden>
-        <h2>Run history</h2><p>Open a saved agent evaluation or media report.</p>
+        <h2>Run history</h2><p>Open a saved evaluation, access review, or media report.</p>
         <div id="history-results"></div>
         <p id="history-status" class="status" role="status"></p>
       </section>
