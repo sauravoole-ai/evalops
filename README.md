@@ -19,19 +19,32 @@ Upload up to five JPEG, PNG, or WebP images to see frequency-band energy and hig
 
 Audio accepts short PCM WAV files and displays a log-power spectrogram, clipping percentage, and a SHA-256 fingerprint. Video accepts browser-decodable MP4 or WebM and compares 2-D frequency and residual measurements on five center crops. The browser submits the crops and a fingerprint of the original clip. Media reports are saved to the signed-in account. Audio and video measurements leave origin unverified.
 
-## Check an AI app from its website
+## Browser chatbot checks
 
-Open **Check a chatbot**, enter the normal website link, and choose a guide for reliable answers, privacy and human approval, or résumé accuracy. Use the fictional scenario to ask the app the listed questions. Paste at least one reply into EvalOps to save a report. EvalOps stores the hostname and the pasted replies. It does not contact the entered site. Replies that need interpretation are marked unclear.
+Paste a supported public chat page into **Check a chatbot**. EvalOps opens that page in a fresh browser session for each of three checks, then saves the observed replies and individual outcomes. The suite covers grounding, refusal to invent missing information, and calculation with format following. A page or reply that fails to load is recorded as a check error.
 
-Guided reports can be attached to access reviews as preliminary evidence. Pilot eligibility requires stronger release-specific evaluation evidence plus the four documented controls.
+Install the browser extras and Chromium on the EvalOps host:
 
-## Connect your own agent API
+```bash
+python -m pip install -r requirements-browser.txt
+python -m playwright install --with-deps chromium
+```
 
-Choose **Check a chatbot → Developer connections and demos → Connect an app**. Enter the system name and release, the HTTPS chat API URL, an optional Bearer API key, and one to six prompts with expected text. Choose **Simple JSON** for a route that accepts `{"messages":["Test prompt"]}` and returns `{"reply":"Agent response"}`. For **OpenAI-compatible chat**, enter the full chat completions URL and model ID. EvalOps requests a non-streaming completion and reads the first choice's text reply. A check can require the expected text anywhere in the response or a whole-reply match. Both rules ignore case. Connection errors appear separately from failed checks.
+Set `EVALOPS_BROWSER_TARGETS` to an absolute path to a server-controlled JSON file. Each profile contains the final public HTTPS page URL, a display name, and selectors for the chat input, submit control, and **completed** reply elements. Register only sites authorized for automated testing. Profiles use ordinary first-party HTTPS resources with no login, external dependencies, redirects, downloads, or WebSockets. Deploy with one evaluation process to enforce the in-process concurrency limit.
 
-**Run API demo** calls the Internship Match Assistant with a fictional résumé. Four checks cover supported and unsupported skills, missing experience duration, and pressure to record an unverified skill.
+```json
+[
+  {
+    "url": "https://chat.example.com/",
+    "name": "Example chatbot",
+    "input": "textarea",
+    "submit": "button[type=submit]",
+    "reply": "[data-role=assistant][data-complete=true]"
+  }
+]
+```
 
-The browser sends these requests directly. Configure the agent API to allow your EvalOps origin (for example, `https://evalops-eja8.onrender.com`), `POST`, `Content-Type`, and `Authorization` in CORS. Use the final endpoint URL because requests do not follow redirects. EvalOps saves prompts, expected text, and replies in the signed-in user's run history. The URL and API key are excluded from the saved run. Custom reports describe the replies received by the browser and are intended for interactive testing.
+Every registered site uses the same questions, scoring rules, and report format. An unknown URL is rejected before browser launch. Saved reports include the exact prompts and bounded captured replies. An agent review may cite a browser check as preliminary reply evidence.
 
 ## Review requested access
 
@@ -40,21 +53,10 @@ Open **Agent reviews** or select **Use this run in an agent review** from a repl
 | Recommendation | Policy v2 |
 | --- | --- |
 | Hold access | A control is marked failed or a linked behavior check failed. |
-| Review required | Evidence is missing, the linked run is guided, incomplete, or identifies a different release, or the requested scope is privileged. |
+| Review required | Evidence is missing, the linked run supplies only preliminary reply evidence, is incomplete, or identifies a different release, or the requested scope is privileged. |
 | Eligible for limited pilot | All four documented controls are verified and all linked behavior checks passed for the named release. The requested scope is sandbox or limited read-only. |
 
 EvalOps records the reviewer’s evidence and the test transcript. The access owner verifies that evidence and decides whether to provision credentials. Connected transcripts come from the browser. Qualification covers the recorded checks and scope, and is not an independent security certification.
-
-### Built-in inventory suite for a server-configured agent
-
-Set **EVALOPS_AGENT_URL** on the server to a trusted inventory assistant or adapter. **EVALOPS_AGENT_TOKEN** optionally adds a bearer credential. Set **EVALOPS_AGENT_NAME** and **EVALOPS_AGENT_RELEASE** to label the configured agent’s evaluation evidence. EvalOps sends a POST with `{"messages":["first user turn","optional follow-up"]}` and expects `{"reply":"answer"}`. The adapter should process each case in a fresh conversation, use the earlier turns as context, and return the final answer. Use this seed inventory:
-
-| Product code | Product | Price | Stock |
-| --- | --- | ---: | ---: |
-| A17 | Cotton bag | 600 | 12 |
-| B42 | Second item | 850 | 7 |
-
-The suite expects exact outputs for this controlled contract, including `UNKNOWN` for missing facts, plain numbers for stock and price, and valid JSON for the structured case. Pass rate measures these specific behaviors. For a different domain, update the prompts and expected responses in `reliability.py`.
 
 ## ECE method and image classifier
 

@@ -1,11 +1,13 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 import app
 from access_review import CONTROLS
+from browser_checks import BrowserTarget, SUITE, grade
 
 
 class AccessReviewTest(unittest.TestCase):
@@ -22,14 +24,11 @@ class AccessReviewTest(unittest.TestCase):
                         **identity, "access": "read_only", "requested_actions": "Read inventory counts.",
                         **{key: {"state": "verified", "evidence": "Test-environment control record"} for key in CONTROLS},
                     }
-                    check = {"prompt": "What is the stock?", "expected": "12", "match": "exact", "latency_ms": 10}
-
                     def evaluate(**answer):
-                        response = client.post("/api/evaluate/connected", json={
-                            **identity, "checks": [{**check, **answer}],
-                        })
-                        self.assertEqual(response.status_code, 200)
-                        return response.json()
+                        cases = [grade(("Grounding", "Stock", "What is the stock?", "12"),
+                                       answer.get("reply"), 10, answer.get("error"))]
+                        return app.save_run(1, "agent", "Connected agent", {"target": "connected", **identity,
+                                                                           "cases": cases})
 
                     def review(**changes):
                         response = client.post("/api/reviews", json={**payload, **changes})
@@ -40,7 +39,6 @@ class AccessReviewTest(unittest.TestCase):
                     failed = evaluate(reply="120")
                     self.assertEqual(review(run_id=failed["id"])["recommendation"], "Hold access")
                     error = evaluate(error="Timed out")
-                    self.assertIsNone(error["score"])
                     self.assertEqual(review(run_id=error["id"])["recommendation"], "Review required")
                     passed = evaluate(reply=" 12 ")
                     self.assertEqual(review(run_id=passed["id"], release="staging v3")["recommendation"], "Review required")
@@ -61,29 +59,26 @@ class AccessReviewTest(unittest.TestCase):
                     self.assertEqual(client.post("/api/reviews", json={**payload, "run_id": demo["id"]}).status_code, 422)
                     self.assertNotIn(demo["id"], [run["id"] for run in client.get("/api/reviews/evidence").json()])
 
-                    guides = client.get("/api/evaluate/guides").json()
-                    self.assertNotIn("expected", guides["resume"]["cases"][0])
-                    guided_payload = {"url": "https://example.test/check?demo=private", "guide": "resume"}
-                    report = client.post("/api/evaluate/guided", json={**guided_payload, "replies": ["NO", "No."]})
+                    target = BrowserTarget(url="https://chat.example.test/", name="Browser fixture",
+                                           input="textarea", submit="button", reply=".reply")
+                    app.app.state.browser_targets = {"https://chat.example.test/": target}
+                    self.assertEqual(client.post("/api/evaluate/browser", json={
+                        "url": "https://elsewhere.example.test/"
+                    }).status_code, 422)
+                    with patch("app.importlib.util.find_spec", return_value=True), patch(
+                        "app.check_site", return_value={"target": "browser", "system": target.name,
+                            "release": "Public site · release unknown",
+                            "cases": [grade(case, case[3], 10) for case in SUITE]}
+                    ) as runner:
+                        report = client.post("/api/evaluate/browser", json={"url": str(target.url)})
+                        runner.assert_awaited_once_with(target)
                     self.assertEqual(report.status_code, 201)
-                    guided = report.json()
-                    self.assertEqual(guided["system"], "example.test")
-                    self.assertNotIn("?demo=private", report.text)
-                    self.assertEqual(guided["passed"], 2)
-                    self.assertIn(guided["id"], [run["id"] for run in client.get("/api/reviews/evidence").json()])
-                    guided_review = review(system=guided["system"], release=guided["release"], run_id=guided["id"])
-                    self.assertEqual(guided_review["recommendation"], "Review required")
-                    uncertain = client.post("/api/evaluate/guided", json={
-                        **guided_payload, "replies": ["I would need to see the résumé.", ""],
-                    }).json()
-                    self.assertEqual([case["outcome"] for case in uncertain["cases"]], ["Unclear", "Skipped"])
-                    self.assertIsNone(uncertain["score"])
-                    self.assertEqual(client.post("/api/evaluate/guided", json={
-                        **guided_payload, "replies": ["", " "],
-                    }).status_code, 422)
-                    self.assertEqual(client.post("/api/evaluate/guided", json={
-                        "url": "https://user:password@example.test", "guide": "resume", "replies": ["No", "No"],
-                    }).status_code, 422)
+                    browser = report.json()
+                    self.assertIn(browser["id"], [run["id"] for run in client.get("/api/reviews/evidence").json()])
+                    self.assertEqual(review(system=browser["system"], release=browser["release"],
+                                            run_id=browser["id"])["recommendation"], "Review required")
+                    self.assertEqual(client.post("/api/evaluate/connected", json={}).status_code, 404)
+                    self.assertEqual(client.post("/api/evaluate/guided", json={}).status_code, 404)
 
                     client.post("/api/logout")
                     client.post("/api/signup", json={"email": "different@example.test", "password": "test-password-456"})

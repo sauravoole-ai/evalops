@@ -59,6 +59,8 @@ def recommend(review: AccessReview, run: dict | None) -> dict:
         )
         if run["target"] == "guided":
             gaps.append("Pasted replies provide preliminary evidence. Verify the system release and behavior before granting access.")
+        elif run["target"] == "browser":
+            gaps.append("Observed chat replies are preliminary evidence. Verify the agent’s actions and release before granting access.")
         elif not matches_scope:
             gaps.append("The linked evaluation does not identify this system and release.")
         outcomes = [case["outcome"] for case in run["cases"]]

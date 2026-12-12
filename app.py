@@ -1,4 +1,5 @@
 import hashlib
+import importlib.util
 import json
 import logging
 import os
@@ -9,18 +10,18 @@ import time
 from threading import BoundedSemaphore
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
-from pydantic import BaseModel, Field, HttpUrl, StringConstraints, ValidationError
+from pydantic import BaseModel, Field, HttpUrl, ValidationError
 import psycopg
 
 from access_review import AccessReview, CONTROLS, recommend
-from guided_checks import GUIDES, assess, public_guides
+from browser_checks import BROWSER_SLOT, check_site, load_targets, website
 from imaging import analyze_with_dimensions, classify
 from media import inspect_audio, inspect_video_frames
 from reliability import evaluate
@@ -125,6 +126,7 @@ async def lifespan(_app):
             );
             CREATE INDEX IF NOT EXISTS runs_by_user ON runs(user_id, id DESC);
             """)
+    _app.state.browser_targets = load_targets(os.getenv("EVALOPS_BROWSER_TARGETS"))
     yield
 
 
@@ -140,7 +142,7 @@ async def browser_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; connect-src 'self' https:; img-src 'self' blob:; media-src 'self' blob:; "
+        "default-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src 'self' blob:; "
         "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     )
     if request.url.path.startswith("/api/"):
@@ -154,28 +156,11 @@ class Credentials(BaseModel):
 
 
 class Evaluation(BaseModel):
-    target: Literal["baseline", "regression", "configured", "internship"]
+    target: Literal["baseline", "regression"]
 
 
-class ConnectedCheck(BaseModel):
-    prompt: str = Field(min_length=1, max_length=1000)
-    expected: str = Field(min_length=1, max_length=300)
-    match: Literal["contains", "exact"] = "contains"
-    reply: str | None = Field(default=None, max_length=2000)
-    error: str | None = Field(default=None, max_length=250)
-    latency_ms: int = Field(ge=0, le=15_000)
-
-
-class ConnectedRun(BaseModel):
-    system: str = Field(default="", max_length=100)
-    release: str = Field(default="", max_length=100)
-    checks: list[ConnectedCheck] = Field(min_length=1, max_length=6)
-
-
-class GuidedRun(BaseModel):
+class BrowserRun(BaseModel):
     url: HttpUrl
-    guide: Literal["reliability", "safety", "resume"]
-    replies: list[Annotated[str, StringConstraints(max_length=4000)]] = Field(min_length=2, max_length=2)
 
 
 class VideoFrame(BaseModel):
@@ -253,7 +238,7 @@ def signup(credentials: Credentials, response: Response):
         except (sqlite3.IntegrityError, psycopg.errors.UniqueViolation):
             raise HTTPException(409, "This email already has an account.")
         start_session(db, response, user_id)
-    return {"email": email, "agent_configured": bool(os.getenv("EVALOPS_AGENT_URL"))}
+    return {"email": email}
 
 
 @app.post("/api/login")
@@ -266,7 +251,7 @@ def login(credentials: Credentials, response: Response):
         raise HTTPException(401, "Email or password is incorrect.")
     with database() as db:
         start_session(db, response, user["id"])
-    return {"email": email, "agent_configured": bool(os.getenv("EVALOPS_AGENT_URL"))}
+    return {"email": email}
 
 
 @app.post("/api/logout", status_code=204)
@@ -282,7 +267,7 @@ def logout(request: Request):
 
 @app.get("/api/session")
 def session(user=Depends(current_user)):
-    return {"email": user["email"], "agent_configured": bool(os.getenv("EVALOPS_AGENT_URL"))}
+    return {"email": user["email"]}
 
 
 def save_run(user_id, kind, title, result):
@@ -330,7 +315,7 @@ def review_evidence(user=Depends(current_user)):
         rows = db.execute("""
             SELECT id, title, created_at FROM runs
             WHERE user_id = ? AND kind = 'agent'
-              AND (title IN ('Connected agent', 'Configured agent') OR title LIKE 'Guided check · %')
+              AND (title IN ('Connected agent', 'Configured agent') OR title LIKE 'Guided check · %' OR title LIKE 'Browser check · %')
             ORDER BY id DESC LIMIT 50
         """, (user["id"],)).fetchall()
     return [dict(row) for row in rows]
@@ -352,8 +337,8 @@ def save_access_review(payload: AccessReview, user=Depends(current_user)):
         if row is None:
             raise HTTPException(404, "Evaluation run not found.")
         run = json.loads(row["result"])
-        if run["target"] not in {"connected", "configured", "guided"}:
-            raise HTTPException(422, "Choose a guided, connected, or configured evaluation for this system.")
+        if run["target"] not in {"connected", "configured", "guided", "browser"}:
+            raise HTTPException(422, "Choose a saved evaluation of this system.")
 
     return save_run(user["id"], "review", f"Access review · {payload.system}", recommend(payload, run))
 
@@ -364,65 +349,29 @@ async def run_agent(payload: Evaluation, user=Depends(current_user)):
         result = await evaluate(payload.target)
     except ValueError as error:
         raise HTTPException(422, str(error))
-    if payload.target == "configured":
-        result["system"] = os.getenv("EVALOPS_AGENT_NAME", "").strip()[:100]
-        result["release"] = os.getenv("EVALOPS_AGENT_RELEASE", "").strip()[:100]
-    return await run_in_threadpool(save_run, user["id"], "agent", {
-        "baseline": "Reference demo", "regression": "Regression demo", "configured": "Configured agent",
-        "internship": "Internship Match Assistant"
-    }[payload.target], result)
+    title = "Reference demo" if payload.target == "baseline" else "Regression demo"
+    return await run_in_threadpool(save_run, user["id"], "agent", title, result)
 
 
-@app.get("/api/evaluate/guides")
-def get_guides(_user=Depends(current_user)):
-    return public_guides()
-
-
-@app.post("/api/evaluate/guided", status_code=201)
-def save_guided_run(payload: GuidedRun, user=Depends(current_user)):
-    if payload.url.username is not None or payload.url.password is not None:
-        raise HTTPException(422, "Use an app link without embedded credentials.")
-    if not any(reply.strip() for reply in payload.replies):
-        raise HTTPException(422, "Paste at least one reply to create a report.")
-    guide = GUIDES[payload.guide]
-    cases = assess(guide, payload.replies)
-    passed = sum(case["outcome"] == "Pass" for case in cases)
-    scored = sum(case["outcome"] in {"Pass", "Fail"} for case in cases)
-    system = payload.url.host[:100]
-    return save_run(user["id"], "agent", f"Guided check · {system}", {
-        "target": "guided", "system": system, "release": "Public site · release unknown",
-        "guide": guide["label"], "passed": passed, "total": len(cases), "completed": scored,
-        "score": round(100 * passed / scored) if scored else None, "groups": {}, "cases": cases,
-    })
-
-
-@app.post("/api/evaluate/connected")
-def save_connected_run(payload: ConnectedRun, user=Depends(current_user)):
-    cases = []
-    for index, check in enumerate(payload.checks, start=1):
-        prompt, expected = check.prompt.strip(), check.expected.strip()
-        if not prompt or not expected or (check.reply is not None) == bool(check.error):
-            raise HTTPException(422, "Each check needs a prompt, expected text, and a reply or request error.")
-        if check.error:
-            outcome, explanation = "Error", check.error
-        else:
-            actual = check.reply.strip().casefold()
-            expected_normalized = expected.casefold()
-            matched = actual == expected_normalized if check.match == "exact" else expected_normalized in actual
-            outcome = "Pass" if matched else "Fail"
-            explanation = f"Match rule: {'whole reply' if check.match == 'exact' else 'contains text'} (ignores case)."
-        cases.append({"group": "Custom checks", "title": f"Check {index}", "messages": [prompt],
-                      "expected": expected, "reply": check.reply, "outcome": outcome,
-                      "explanation": explanation, "latency_ms": check.latency_ms})
-    passed = sum(case["outcome"] == "Pass" for case in cases)
-    total = len(cases)
-    completed = sum(case["outcome"] != "Error" for case in cases)
-    return save_run(user["id"], "agent", "Connected agent", {
-        "target": "connected", "system": payload.system.strip(), "release": payload.release.strip(),
-        "passed": passed, "total": total, "completed": completed,
-        "score": round(100 * passed / completed) if completed else None,
-        "groups": {"Custom checks": {"passed": passed, "total": total}}, "cases": cases,
-    })
+@app.post("/api/evaluate/browser", status_code=201)
+async def run_browser(payload: BrowserRun, request: Request, user=Depends(current_user)):
+    try:
+        target = request.app.state.browser_targets.get(website(payload.url))
+    except ValueError as error:
+        raise HTTPException(422, str(error))
+    if target is None:
+        raise HTTPException(422, "This website isn’t supported for automatic checks yet.")
+    if importlib.util.find_spec("playwright") is None:
+        raise HTTPException(503, "Browser checking is unavailable on this deployment.")
+    if BROWSER_SLOT.locked():
+        raise HTTPException(429, "Another browser check is running. Try again shortly.")
+    async with BROWSER_SLOT:
+        try:
+            result = await check_site(target)
+        except Exception as error:
+            logging.getLogger(__name__).exception("Unable to start the evaluation browser")
+            raise HTTPException(503, "The evaluation browser is unavailable. Try again shortly.") from error
+    return await run_in_threadpool(save_run, user["id"], "agent", f"Browser check · {target.name}", result)
 
 
 @app.post("/api/image")
