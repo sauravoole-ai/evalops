@@ -1,6 +1,6 @@
 # EvalOps
 
-An AI assurance workspace for evaluating apps and agents, reviewing requested access, and inspecting media for synthetic-origin signals. Built for an ECE Stage‑1 project. FastAPI serves a responsive interface and the API from one process. Locally, SQLite stores accounts, expiring sessions, and user-scoped diagnostic results. Set `DATABASE_URL` to use PostgreSQL in a hosted deployment.
+An AI assurance workspace for evaluating apps and agents, reviewing requested access, and inspecting media for synthetic-origin signals. Built for an ECE Stage‑1 project. FastAPI serves a responsive interface and the API from one process. Tests are available without an account. Reports stay in the open page until it is refreshed or closed.
 
 ## Start the demo
 
@@ -11,13 +11,13 @@ python -m pip install -r requirements.txt
 python -m uvicorn app:app
 ```
 
-Open http://127.0.0.1:8000 and create a demo account with a password at least ten characters long. Evaluate the **Reference demo**, then the **Regression demo**. The scripted versions pass 12 and 8 checks, respectively. A regression run highlights new failures against the latest saved reference run. Results list the prompt, expected output, actual output, and outcome for each case. The four dimensions are grounding, instruction following, uncertainty, and conversation context. Run history is scoped to the signed-in account.
+Open http://127.0.0.1:8000, choose **Chatbot checks**, and select **Try a scripted demo**. The report compares an inventory chatbot’s scripted regression replies (8 of 12 checks passed) with a scripted reference (12 of 12). It shows the prompt, expected reply, actual reply, and outcome for each check. Choose a listed site to run the live browser suite. From a completed browser report, select **Use this check in an agent review** to attach it during the same visit. Attached evidence is valid for up to one hour and expires when the evaluation process restarts.
 
 Upload up to five JPEG, PNG, or WebP images to see frequency-band energy and high-pass residual measurements. The app saves the metrics and displayed result, without retaining the image bytes. Treat unverified software tags as separate evidence.
 
 ## Audio and video evidence
 
-Audio accepts short PCM WAV files and displays a log-power spectrogram, clipping percentage, and a SHA-256 fingerprint. Video accepts browser-decodable MP4 or WebM and compares 2-D frequency and residual measurements on five center crops. The browser submits the crops and a fingerprint of the original clip. Media reports are saved to the signed-in account. Audio and video measurements leave origin unverified.
+Audio accepts short PCM WAV files and displays a log-power spectrogram, clipping percentage, and a SHA-256 fingerprint. Video accepts browser-decodable MP4 or WebM and compares 2-D frequency and residual measurements on five center crops. The browser submits the crops and a fingerprint of the original clip. Audio and video measurements leave origin unverified.
 
 ## Browser chatbot checks
 
@@ -58,7 +58,7 @@ docker run --rm --init \
   evalops-browser python -m tools.check_browser_runtime
 ```
 
-The preflight validates profiles and launches Chromium on a local test page. It does not contact configured targets. Use `--runtime-only` to check the browser before adding profiles. For a hosted service, `/healthz` checks that FastAPI has started. Use the preflight separately to check Chromium and profiles. Supply `EVALOPS_ORIGIN` and the existing `DATABASE_URL` at runtime.
+The preflight validates profiles and launches Chromium on a local test page. It does not contact configured targets. Use `--runtime-only` to check the browser before adding profiles. For a hosted service, `/healthz` checks that FastAPI has started. Use the preflight separately to check Chromium and profiles. Supply `EVALOPS_ORIGIN` at runtime.
 
 ## Review requested access
 
@@ -135,4 +135,4 @@ python -m unittest discover -s tests -v
 node --check static/app.js
 ```
 
-Local defaults are suitable for the Stage‑1 demo. For HTTPS hosting, set **EVALOPS_ORIGIN** to the external origin and **DATABASE_URL** to the PostgreSQL connection string. Set **EVALOPS_MODEL** if weights are stored elsewhere. Use a private deployment or access gateway for the demo. This version does not implement email verification, account recovery, or public signup rate limits.
+Local defaults are suitable for the Stage‑1 demo. For HTTPS hosting, set **EVALOPS_ORIGIN** to the external origin. Set **EVALOPS_MODEL** if weights are stored elsewhere. Use a private deployment or access gateway for the demo.

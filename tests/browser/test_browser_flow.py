@@ -93,16 +93,9 @@ class BrowserFlowTest(unittest.TestCase):
                 try:
                     with (
                         patch.object(Route, "fetch", fetch_fixture),
-                        patch.object(app, "DB", root / "test.sqlite3"),
-                        patch.object(app, "DATABASE_URL", None),
                         patch.dict(os.environ, {"EVALOPS_BROWSER_TARGETS": str(profile_file)}),
                         TestClient(app.app, base_url=app.ORIGIN, headers={"Origin": app.ORIGIN}) as client,
                     ):
-                        signup = client.post("/api/signup", json={
-                            "email": "browser-fixture@example.test", "password": "fixture-test-password",
-                        })
-                        self.assertEqual(signup.status_code, 201)
-
                         def run(url):
                             return client.post("/api/evaluate/browser", json={"url": url})
 
@@ -122,8 +115,7 @@ class BrowserFlowTest(unittest.TestCase):
                                 else:
                                     self.assertEqual([case["reply"] for case in result["cases"]],
                                                      ["14" if expected == 3 else "12", "UNKNOWN", "11"])
-                                saved = client.get(f"/api/runs/{result['id']}").json()["result"]
-                                self.assertEqual(saved["cases"], result["cases"])
+                                self.assertEqual("evidence_token" in result, expected > 0)
                         self.assertEqual(len(fetched), 9)
                 finally:
                     fixtures.shutdown()

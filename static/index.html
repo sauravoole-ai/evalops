@@ -5,13 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a1019">
   <title>EvalOps | AI Assurance Workspace</title>
-  <link rel="stylesheet" href="/static/styles.css">
-  <script src="/static/app.js?v=browser-sites" defer></script>
+  <link rel="stylesheet" href="/static/styles.css?v=guest">
+  <script src="/static/app.js?v=guest" defer></script>
 </head>
 <body>
   <header class="mast">
     <a class="brand" id="workspace-home" href="/"><span class="mark" aria-hidden="true">◈</span> EvalOps<span class="brand-label">AI assurance workspace</span></a>
-    <div id="account" class="account" hidden><span id="email"></span><button class="quiet" id="logout">Sign out</button></div>
   </header>
   <main>
     <section class="intro">
@@ -21,17 +20,7 @@
       </div>
       <canvas class="signal" id="signal" width="540" height="230" aria-hidden="true"></canvas>
     </section>
-    <section id="auth" class="panel auth">
-      <h2 id="auth-title">Sign in</h2><p>Access your diagnostics and saved results.</p>
-      <form id="auth-form">
-        <label>Email<input name="email" type="email" placeholder="you@example.com" autocomplete="username" required maxlength="254"></label>
-        <label>Password<input name="password" type="password" minlength="10" maxlength="128" autocomplete="current-password" required></label>
-        <button class="primary" id="auth-submit" type="submit">Sign in</button>
-      </form>
-      <button class="text-button" id="switch-auth">Create an account</button>
-      <p class="status" id="auth-status" role="status"></p>
-    </section>
-    <section id="workspace" hidden>
+    <section id="workspace">
       <div class="workspace-navigation">
         <button class="workspace-menu" type="button" id="workspace-menu" aria-controls="workspace-nav" aria-expanded="false">
           <span class="workspace-menu-label">Workspace</span>
@@ -47,8 +36,6 @@
         <button data-panel="image" aria-pressed="false"><span aria-hidden="true">▧</span> Image forensics</button>
         <button data-panel="audio" aria-pressed="false"><span aria-hidden="true">∿</span> Audio forensics</button>
         <button data-panel="video" aria-pressed="false"><span aria-hidden="true">▷</span> Video forensics</button>
-        <div class="nav-divider" aria-hidden="true"></div>
-        <button data-panel="history" aria-pressed="false"><span aria-hidden="true">◷</span> Run history</button>
         </nav>
       </div>
       <section data-view="overview" class="overview">
@@ -78,13 +65,6 @@
             </div>
           </article>
         </div>
-        <section class="panel recent">
-          <div class="workspace-heading">
-            <h3>Recent activity</h3><button class="text-button" data-go="history">View history <span class="action-arrow" aria-hidden="true"></span></button>
-          </div>
-          <div id="overview-results"></div>
-          <p id="overview-status" class="status" role="status"></p>
-        </section>
       </section>
       <section data-view="agent" class="chatbot-view" hidden>
         <div class="chatbot-entry">
@@ -99,6 +79,7 @@
                 autocapitalize="none" spellcheck="false" placeholder="https://your-chatbot.example" required maxlength="2048">
               <button class="primary" type="submit">Run check <span class="action-arrow" aria-hidden="true"></span></button>
             </div>
+            <button class="text-button" type="submit" value="demo" formnovalidate>Try a scripted demo</button>
           </form>
           <p id="agent-status" class="status" role="status"></p>
           <p id="browser-sites-status" class="status" role="status"></p>
@@ -123,11 +104,11 @@
                 <option value="read_only">Limited read-only access</option>
                 <option value="privileged">Privileged access or write actions</option>
               </select></label>
-              <label>Evaluation evidence<select name="run_id" aria-describedby="evidence-help"></select></label>
+              <label>Evaluation evidence<select name="attach_evidence" aria-describedby="evidence-help"><option value="">No evaluation attached</option></select></label>
             </div>
             <label>What will the agent do?<textarea name="requested_actions" rows="3" maxlength="500" aria-describedby="actions-help" placeholder="Read support tickets, draft a reply, and send it after a staff member approves." required></textarea></label>
             <p id="actions-help" class="field-help">Name the tools or systems involved and what the agent can read, send, or change.</p>
-            <p id="evidence-help" class="field-help">Attach a saved reply check if available. Record any action evidence from a test environment below.</p>
+            <p id="evidence-help" class="field-help">You can attach a browser check from this visit. Record any action evidence from a test environment below.</p>
             <button class="text-button" type="button" data-go="agent">Check the agent’s replies <span class="action-arrow" aria-hidden="true"></span></button>
           </section>
           <section>
@@ -165,11 +146,6 @@
           <button class="primary" type="submit">Inspect video</button>
         </form>
         <p id="video-status" class="status" role="status"></p><div id="video-results"></div>
-      </section>
-      <section data-view="history" class="panel diagnosis" hidden>
-        <h2>Run history</h2><p>Open a saved evaluation, access review, or media report.</p>
-        <div id="history-results"></div>
-        <p id="history-status" class="status" role="status"></p>
       </section>
     </section>
   </main>

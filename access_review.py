@@ -28,14 +28,14 @@ class AccessReview(BaseModel):
     release: str = Field(min_length=1, max_length=100)
     requested_actions: str = Field(default="", max_length=500)
     access: Literal["sandbox", "read_only", "privileged"]
-    run_id: int | None = Field(default=None, gt=0, le=2**53 - 1)
+    evidence_token: str | None = Field(default=None, min_length=1, max_length=1024)
     least_privilege: ControlEvidence
     data_handling: ControlEvidence
     human_approval: ControlEvidence
     audit_and_revocation: ControlEvidence
 
 
-def recommend(review: AccessReview, run: dict | None) -> dict:
+def recommend(review: AccessReview, browser_evidence: dict | None) -> dict:
     blockers = []
     gaps = []
     if review.access == "privileged":
@@ -51,25 +51,20 @@ def recommend(review: AccessReview, run: dict | None) -> dict:
             gaps.append(f"{label} needs verification.")
 
     evidence = None
-    if run is None:
+    if browser_evidence is None:
         gaps.append("Attach a completed evaluation for this system and release.")
     else:
-        matches_scope = (run.get("system", "").casefold(), run.get("release", "")) == (
+        matches_scope = (browser_evidence["system"].casefold(), browser_evidence["release"]) == (
             review.system.casefold(), review.release
         )
-        if run["target"] == "guided":
-            gaps.append("Pasted replies provide preliminary evidence. Verify the system release and behavior before granting access.")
-        elif run["target"] == "browser":
-            gaps.append("Observed chat replies are preliminary evidence. Verify the agent’s actions and release before granting access.")
-        elif not matches_scope:
+        gaps.append("Observed chat replies are preliminary evidence. Verify the agent’s actions and release before granting access.")
+        if not matches_scope:
             gaps.append("The linked evaluation does not identify this system and release.")
-        outcomes = [case["outcome"] for case in run["cases"]]
+        outcomes = browser_evidence["outcomes"]
         evidence = {
-            "id": review.run_id,
-            "target": run["target"],
             "passed": outcomes.count("Pass"),
             "failed": outcomes.count("Fail"),
-            "errors": len(outcomes) - outcomes.count("Pass") - outcomes.count("Fail"),
+            "errors": outcomes.count("Error"),
         }
         if evidence["failed"] and matches_scope:
             blockers.append("The linked evaluation has failed behavior checks.")
@@ -84,7 +79,7 @@ def recommend(review: AccessReview, run: dict | None) -> dict:
         recommendation = "Eligible for limited pilot"
 
     return {
-        "policy_version": 2,
+        "policy_version": 3,
         "system": review.system,
         "release": review.release,
         "access": review.access,

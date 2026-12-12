@@ -1,7 +1,6 @@
 const byId = id => document.getElementById(id);
-let signingUp = false;
 let selectedFiles = [];
-let sessionVersion = 0;
+let reviewEvidence = null;
 
 function el(tag, value, className) {
   const node = document.createElement(tag);
@@ -28,90 +27,27 @@ async function api(path, method = "GET", body) {
   if (response.status === 204) return;
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(typeof data.detail === "string" ? data.detail : "Unable to complete this request.");
-    error.status = response.status;
-    throw error;
+    throw new Error(typeof data.detail === "string" ? data.detail : "Unable to complete this request.");
   }
   return data;
-}
-
-function setSession(session) {
-  sessionVersion += 1;
-  byId("account").hidden = !session;
-  byId("auth").hidden = Boolean(session);
-  byId("workspace").hidden = !session;
-  byId("email").textContent = session?.email || "";
-  if (!session) {
-    delete document.querySelector("main").dataset.activeView;
-    setWorkspaceMenu(false);
-    byId("auth-form").reset();
-    byId("image-form").reset();
-    for (const kind of ["audio", "video"]) {
-      byId(kind + "-form").reset();
-      byId(kind + "-selection").textContent = "";
-    }
-    byId("browser-form").reset();
-    byId("browser-sites").hidden = true;
-    byId("browser-sites").open = false;
-    byId("browser-sites-list").replaceChildren();
-    showStatus("browser-sites-status");
-    byId("review-form").reset();
-    byId("review-form").elements.run_id.replaceChildren();
-    setFiles([]);
-    for (const name of ["overview", "agent", "review", "image", "audio", "video", "history"]) {
-      byId(name + "-results").replaceChildren();
-      showStatus(name + "-status");
-    }
-  } else {
-    selectPanel("overview");
-  }
 }
 
 function asyncForm(id, statusId, operation) {
   byId(id).addEventListener("submit", async event => {
     event.preventDefault();
-    const button = event.currentTarget.querySelector('[type="submit"]');
-    const version = sessionVersion;
-    button.disabled = true;
+    const form = event.currentTarget;
+    const buttons = form.querySelectorAll('[type="submit"]');
+    for (const button of buttons) button.disabled = true;
     showStatus(statusId);
     try {
-      await operation(new FormData(event.currentTarget), version);
+      await operation(new FormData(form), event.submitter);
     } catch (error) {
-      if (version !== sessionVersion) return;
-      if (error.status === 401 && id !== "auth-form") {
-        setSession(null);
-        showStatus("auth-status", "Your session expired. Sign in again.", true);
-      } else {
-        showStatus(statusId, error.message, true);
-      }
+      showStatus(statusId, error.message, true);
     } finally {
-      button.disabled = false;
+      for (const button of buttons) button.disabled = false;
     }
   });
 }
-
-byId("switch-auth").addEventListener("click", () => {
-  signingUp = !signingUp;
-  const title = signingUp ? "Create an account" : "Sign in";
-  byId("auth-title").textContent = title;
-  byId("auth-submit").textContent = title;
-  byId("switch-auth").textContent = signingUp ? "Back to sign in" : "Create an account";
-  byId("auth-form").elements.password.autocomplete = signingUp ? "new-password" : "current-password";
-  showStatus("auth-status");
-});
-asyncForm("auth-form", "auth-status", async data => {
-  setSession(await api(signingUp ? "signup" : "login", "POST", Object.fromEntries(data)));
-  byId("auth-form").reset();
-});
-byId("logout").addEventListener("click", async () => {
-  try {
-    await api("logout", "POST");
-    setSession(null);
-  } catch (error) {
-    const selected = document.querySelector("[data-panel][aria-pressed=true]").dataset.panel;
-    showStatus(selected + "-status", error.message, true);
-  }
-});
 
 const workspaceMenu = byId("workspace-menu");
 const workspaceNav = byId("workspace-nav");
@@ -138,7 +74,7 @@ byId("workspace").addEventListener("keydown", event => {
   workspaceMenu.focus();
 });
 
-function selectPanel(panel, evidenceId) {
+function selectPanel(panel) {
   document.querySelector("main").dataset.activeView = panel;
   setWorkspaceMenu(false);
   document.querySelectorAll("[data-panel]").forEach(button => {
@@ -149,8 +85,6 @@ function selectPanel(panel, evidenceId) {
   document.querySelectorAll("[data-view]").forEach(view => {
     view.hidden = view.dataset.view !== panel;
   });
-  if (panel === "history" || panel === "overview") refreshHistory(panel);
-  if (panel === "review") refreshReviewEvidence(evidenceId);
   if (panel === "agent") refreshBrowserSites();
 }
 
@@ -170,36 +104,18 @@ function focusPanelHeading() {
 
 function agentReport(result) {
   const report = el("article", undefined, "result");
-  const guided = result.target === "guided";
   const browser = result.target === "browser";
-  const headline = guided || browser ? `${result.passed} of ${result.total} checks passed`
-    : result.score === null ? "No result" : result.score + "%";
-  report.append(el("div", headline, "score"));
-  if (guided) {
-    report.append(el("p", `${result.guide} · ${result.system}`),
-      el("p", "Based on replies you pasted. This report covers the questions below."));
-    if (result.completed < result.total) {
-      const unscored = result.total - result.completed;
-      report.append(el("p", unscored === 1 ? "One check was unclear or skipped." : `${unscored} checks were unclear or skipped.`));
-    }
-  }
-  const targetLabel = {
-    configured: "the configured agent", connected: "your agent", internship: "the Internship Match Assistant",
-  };
-  if (browser) report.append(el("p", `${result.system} · Replies observed on the website.`));
-  if (!guided && !browser) report.append(el("p", result.passed + " of " + result.total + " checks passed on "
-    + (targetLabel[result.target] || "the scripted demo")));
-  if (!browser && result.system && result.release) report.append(el("p", result.system + " · " + result.release));
-  if (!guided && result.completed === 0) {
-    report.append(el("p", "Every request failed to return a usable reply."));
-  } else if (!guided && result.completed !== undefined && result.completed < result.total) {
-    report.append(el("p", "Score covers completed checks. The other checks had connection errors."));
+  report.append(el("div", `${result.passed} of ${result.total} checks passed`, "score"));
+  report.append(el("p", browser
+    ? `${result.system} · Replies observed on the website.`
+    : "Scripted demo · Inventory chatbot replies."));
+  if (browser && result.completed < result.total) {
+    report.append(el("p", `${result.total - result.completed} checks did not return a usable reply.`));
   }
   const comparison = result.comparison;
   if (comparison) {
-    const count = comparison.regressions.length;
-    report.append(el("p", count + " new failures compared with run #" + comparison.reference_run_id
-      + " (" + comparison.reference_passed + " passed → " + result.passed + " passed).", "status error"));
+    report.append(el("p", `${comparison.regressions.length} new failures against the reference demo
+      (${comparison.reference_passed} passed → ${result.passed} passed).`, "status error"));
   }
   const groups = el("div", undefined, "groups");
   for (const [name, {passed, total}] of Object.entries(result.groups)) {
@@ -208,14 +124,15 @@ function agentReport(result) {
     groups.append(metric);
   }
   if (groups.childElementCount) report.append(groups);
-  if (result.id && ["connected", "configured", "guided", "browser"].includes(result.target)) {
-    const review = el("button", "Use this run in an agent review", "text-button");
+  if (result.evidence_token) {
+    const review = el("button", "Use this check in an agent review", "text-button");
     review.addEventListener("click", () => {
-      if (result.system && result.release) {
-        reviewForm.elements.system.value = result.system;
-        reviewForm.elements.release.value = result.release;
-      }
-      selectPanel("review", result.id);
+      reviewEvidence = result;
+      reviewForm.elements.system.value = result.system;
+      reviewForm.elements.release.value = result.release;
+      const picker = reviewForm.elements.attach_evidence;
+      picker.replaceChildren(new Option("No evaluation attached", ""), new Option(result.system, "yes", true, true));
+      selectPanel("review");
       focusPanelHeading();
     });
     report.append(review);
@@ -224,7 +141,7 @@ function agentReport(result) {
   const sorted = [...result.cases].sort((a, b) => Number(a.outcome === "Pass") - Number(b.outcome === "Pass"));
   for (const item of sorted) {
     const detail = el("details");
-    detail.open = guided || result.target === "internship" || item.outcome === "Error";
+    detail.open = item.outcome === "Error";
     const title = el("summary", item.title + " · ");
     title.append(el("span", item.outcome, item.outcome === "Pass" ? "pass" : item.outcome === "Fail" ? "fail" : "pending"));
     detail.append(title, el("p", "Prompt: " + item.messages.join(" → ")),
@@ -238,11 +155,9 @@ function agentReport(result) {
   return report;
 }
 async function refreshBrowserSites() {
-  const version = sessionVersion;
   const details = byId("browser-sites");
   try {
     const sites = await api("browser-sites");
-    if (version !== sessionVersion) return;
     details.hidden = sites.length === 0;
     details.open = sites.length !== 0;
     showStatus("browser-sites-status", sites.length
@@ -262,23 +177,27 @@ async function refreshBrowserSites() {
     });
     byId("browser-sites-list").replaceChildren(...items);
   } catch {
-    if (version !== sessionVersion) return;
     details.hidden = true;
     showStatus("browser-sites-status", "Couldn’t load the list of supported sites. Reopen this view to retry.");
   }
 }
 
-asyncForm("browser-form", "agent-status", async (data, version) => {
-  const value = data.get("website").trim();
-  if (!value) throw new Error("Enter the chatbot’s website link.");
-  const url = value.includes("://") ? value : "https://" + value;
+asyncForm("browser-form", "agent-status", async (data, submitter) => {
   const output = byId("agent-results");
   output.replaceChildren();
-  showStatus("agent-status", "Running three browser checks…");
-  const result = await api("evaluate/browser", "POST", {url});
-  if (version !== sessionVersion) return;
+  let result;
+  if (submitter?.value === "demo") {
+    showStatus("agent-status", "Running scripted demo…");
+    result = await api("evaluate", "POST", {target: "regression"});
+  } else {
+    const value = data.get("website").trim();
+    if (!value) throw new Error("Enter the chatbot’s website link.");
+    const url = value.includes("://") ? value : "https://" + value;
+    showStatus("agent-status", "Running three browser checks…");
+    result = await api("evaluate/browser", "POST", {url});
+  }
   output.replaceChildren(agentReport(result));
-  showStatus("agent-status", "");
+  showStatus("agent-status");
 });
 
 function setFiles(files) {
@@ -325,27 +244,24 @@ function imageReport(result) {
   if (result.sha256) appendFingerprint(report, result.sha256);
   return report;
 }
-asyncForm("image-form", "image-status", async (_data, version) => {
+asyncForm("image-form", "image-status", async () => {
   const files = [...selectedFiles];
   if (!files.length || files.length > 5) throw new Error("Choose between one and five images.");
   const output = byId("image-results");
   output.replaceChildren();
-  let saved = 0;
+  let completed = 0;
   for (const [index, file] of files.entries()) {
     showStatus("image-status", "Analyzing image " + (index + 1) + " of " + files.length + "…");
     try {
       if (file.size > 8 * 1024 * 1024) throw new Error("Each image must be under 8 MB.");
       const result = await api("image?name=" + encodeURIComponent(file.name), "POST", file);
-      if (version !== sessionVersion) return;
       output.append(imageReport(result));
-      saved += 1;
+      completed += 1;
     } catch (error) {
-      if (version !== sessionVersion) return;
-      if (error.status === 401) throw error;
-      output.append(el("p", file.name + " · " + error.message, "status error"));
+        output.append(el("p", file.name + " · " + error.message, "status error"));
     }
   }
-  showStatus("image-status", saved + " of " + files.length + " analyses saved.");
+  showStatus("image-status", completed + " of " + files.length + " analyses completed.");
 });
 
 function evidenceReport(name, caption) {
@@ -507,37 +423,6 @@ for (const [key, title, guidance] of controlFields) {
   byId("review-controls").append(control);
 }
 
-let evidenceRequest = 0;
-async function refreshReviewEvidence(preselected) {
-  const version = sessionVersion;
-  const requestId = ++evidenceRequest;
-  const picker = reviewForm.elements.run_id;
-  const submit = reviewForm.querySelector('[type="submit"]');
-  const selected = preselected || picker.value;
-  picker.disabled = true;
-  submit.disabled = true;
-  try {
-    const runs = await api("reviews/evidence");
-    if (version !== sessionVersion || requestId !== evidenceRequest) return;
-    picker.replaceChildren(new Option(runs.length ? "No evaluation attached" : "No eligible runs yet", ""));
-    for (const run of runs) {
-      picker.add(new Option(`${run.title} #${run.id} · ${new Date(run.created_at).toLocaleString()}`, run.id));
-    }
-    if (selected && runs.some(run => String(run.id) === String(selected))) picker.value = selected;
-    if (preselected && !picker.value) showStatus("review-status", "This run is outside the 50 most recent eligible evaluations.", true);
-  } catch (error) {
-    if (version === sessionVersion && requestId === evidenceRequest) {
-      picker.replaceChildren(new Option("Unable to load evaluations", ""));
-      showStatus("review-status", error.message, true);
-    }
-  } finally {
-    if (requestId === evidenceRequest) {
-      picker.disabled = false;
-      submit.disabled = false;
-    }
-  }
-}
-
 function reviewReport(result) {
   const report = el("article", undefined, "result");
   const tone = result.blockers.length ? "fail" : result.gaps.length ? "pending" : "pass";
@@ -553,15 +438,9 @@ function reviewReport(result) {
     report.append(el("h3", title), list);
   }
   if (result.evaluation) {
-    const {id, target, passed, failed, errors} = result.evaluation;
-    const link = el("button", `Open evaluation #${id}`, "text-button");
-    link.addEventListener("click", () => openSavedRun({id}, "review-status"));
-    report.append(el("h3", "Linked evaluation"),
+    const {passed, failed, errors} = result.evaluation;
+    report.append(el("h3", "Linked browser check"),
       el("p", `${passed} passed · ${failed} failed · ${errors} without a scored reply`));
-    if (target === "connected") report.append(el("p", "Evidence source · browser-reported test transcript."));
-    if (target === "browser") report.append(el("p", "Evidence source · replies observed by EvalOps in the browser."));
-    if (target === "guided") report.append(el("p", "Evidence source · replies pasted by the reviewer."));
-    report.append(link);
   }
   const controls = el("div", undefined, "cases");
   for (const {label, state, evidence} of Object.values(result.controls)) {
@@ -574,83 +453,37 @@ function reviewReport(result) {
   return report;
 }
 
-asyncForm("review-form", "review-status", async (data, version) => {
+asyncForm("review-form", "review-status", async data => {
   const review = Object.fromEntries(["system", "release", "access", "requested_actions"].map(key => [key, data.get(key).trim()]));
   if (!review.system || !review.release || !review.requested_actions) {
     throw new Error("Enter the agent name, release, and requested actions.");
   }
-  review.run_id = Number(data.get("run_id")) || null;
+  if (data.get("attach_evidence") === "yes" && reviewEvidence) review.evidence_token = reviewEvidence.evidence_token;
   for (const [key] of controlFields) {
     review[key] = {state: data.get(key + "_state"), evidence: data.get(key + "_evidence").trim()};
   }
   const result = await api("reviews", "POST", review);
-  if (version !== sessionVersion) return;
   byId("review-results").replaceChildren(reviewReport(result));
-  showStatus("review-status", "Access review saved.");
+  showStatus("review-status", "Access review complete.");
   byId("review-results").scrollIntoView({block: "nearest"});
 });
 
-const reportViews = {agent: agentReport, review: reviewReport, image: imageReport, audio: audioReport, video: videoReport};
+const reportViews = {audio: audioReport, video: videoReport};
 for (const [kind, limit] of [["audio", 12], ["video", 50]]) {
   const input = byId(kind + "-file");
   input.addEventListener("change", () => {
     byId(kind + "-selection").textContent = input.files[0]?.name || "";
   });
-  asyncForm(kind + "-form", kind + "-status", async (_data, version) => {
+  asyncForm(kind + "-form", kind + "-status", async () => {
     const file = input.files[0];
     if (!file || file.size > limit * 1024 * 1024) throw new Error(`Choose a file up to ${limit} MB.`);
     showStatus(kind + "-status", kind === "video" ? "Sampling video frames…" : "Measuring the audio spectrum…");
     const path = kind === "audio" ? "audio?name=" + encodeURIComponent(file.name) : "video";
     const payload = kind === "audio" ? file : await sampleVideo(file);
-    if (version !== sessionVersion) return;
     const result = await api(path, "POST", payload);
-    if (version !== sessionVersion) return;
     byId(kind + "-results").replaceChildren(reportViews[kind](result));
-    showStatus(kind + "-status", "Report saved.");
+    showStatus(kind + "-status", "Analysis complete.");
   });
-}
-
-async function openSavedRun(run, statusId) {
-  const version = sessionVersion;
-  try {
-    const {id, kind, result} = await api("runs/" + run.id);
-    if (version !== sessionVersion) return;
-    byId(kind + "-results").replaceChildren(reportViews[kind]({id, ...result}));
-    showStatus(kind + "-status", "Viewing a saved run.");
-    selectPanel(kind);
-    focusPanelHeading();
-  } catch (error) {
-    if (version === sessionVersion) showStatus(statusId, error.message, true);
-  }
-}
-
-const runKind = {agent: "Reply evaluation", review: "Agent review", image: "Image", audio: "Audio", video: "Video"};
-const historyRequests = new Map();
-async function refreshHistory(panel) {
-  const version = sessionVersion;
-  const statusId = panel + "-status";
-  const output = byId(panel + "-results");
-  const requestId = (historyRequests.get(panel) || 0) + 1;
-  historyRequests.set(panel, requestId);
-  output.replaceChildren();
-  showStatus(statusId, "Loading saved runs…");
-  const isCurrent = () => version === sessionVersion && historyRequests.get(panel) === requestId;
-  try {
-    const runs = await api("runs");
-    if (!isCurrent()) return;
-    showStatus(statusId, runs.length ? "" : "Your completed evaluations, reviews and media reports will appear here.");
-    for (const run of panel === "overview" ? runs.slice(0, 4) : runs) {
-      if (!reportViews[run.kind]) continue;
-      const button = el("button", undefined, "quiet history-item");
-      const metadata = el("span", undefined, "history-meta");
-      metadata.append(el("small", runKind[run.kind]), el("small", new Date(run.created_at).toLocaleString()));
-      button.append(el("span", run.title), metadata);
-      button.addEventListener("click", () => openSavedRun(run, statusId));
-      output.append(button);
-    }
-  } catch (error) {
-    if (isCurrent()) showStatus(statusId, error.message, true);
-  }
 }
 
 function drawSignal() {
@@ -683,6 +516,4 @@ function drawSignal() {
 }
 
 drawSignal();
-api("session").then(setSession).catch(error => {
-  if (error.status !== 401) showStatus("auth-status", error.message, true);
-});
+selectPanel("overview");

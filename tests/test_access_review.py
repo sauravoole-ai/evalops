@@ -1,6 +1,4 @@
-import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -11,79 +9,51 @@ from browser_checks import BrowserTarget, SUITE, grade
 
 
 class AccessReviewTest(unittest.TestCase):
-    def test_review_uses_scoped_and_complete_evidence(self):
-        old_db = app.DB
-        try:
-            with tempfile.TemporaryDirectory() as directory:
-                app.DB = Path(directory) / "test.sqlite3"
-                with TestClient(app.app, base_url=app.ORIGIN, headers={"Origin": app.ORIGIN}) as client:
-                    self.assertEqual(client.post("/api/reviews", json={}).status_code, 401)
-                    client.post("/api/signup", json={"email": "reviewer@example.test", "password": "test-password-123"})
-                    identity = {"system": "Inventory agent", "release": "staging v2"}
-                    payload = {
-                        **identity, "access": "read_only", "requested_actions": "Read inventory counts.",
-                        **{key: {"state": "verified", "evidence": "Test-environment control record"} for key in CONTROLS},
-                    }
-                    def evaluate(**answer):
-                        cases = [grade(("Grounding", "Stock", "What is the stock?", "12"),
-                                       answer.get("reply"), 10, answer.get("error"))]
-                        return app.save_run(1, "agent", "Connected agent", {"target": "connected", **identity,
-                                                                           "cases": cases})
+    def test_review_uses_verified_browser_evidence_without_a_database(self):
+        with TestClient(app.app, base_url=app.ORIGIN, headers={"Origin": app.ORIGIN}) as client:
+            target = BrowserTarget(url="https://chat.example.test/", name="Browser fixture",
+                                   input="textarea", submit="button", reply=".reply")
+            identity = {"system": target.name, "release": "Public site · release unknown"}
+            payload = {
+                **identity, "access": "read_only", "requested_actions": "Read inventory counts.",
+                **{key: {"state": "verified", "evidence": "Test-environment control record"} for key in CONTROLS},
+            }
 
-                    def review(**changes):
-                        response = client.post("/api/reviews", json={**payload, **changes})
-                        self.assertEqual(response.status_code, 201)
-                        return response.json()
+            def check(first_reply, error=None):
+                cases = [grade(case, case[3], 10) for case in SUITE]
+                cases[0] = grade(SUITE[0], first_reply, 10, error)
+                with patch("app.importlib.util.find_spec", return_value=True), patch(
+                    "app.check_site", return_value={"target": "browser", **identity,
+                                                  "cases": cases, "completed": 2 if error else 3}
+                ) as runner:
+                    response = client.post("/api/evaluate/browser", json={"url": str(target.url)})
+                    runner.assert_awaited_once_with(target)
+                self.assertEqual(response.status_code, 201)
+                return response.json()["evidence_token"]
 
-                    self.assertEqual(review()["recommendation"], "Review required")
-                    failed = evaluate(reply="120")
-                    self.assertEqual(review(run_id=failed["id"])["recommendation"], "Hold access")
-                    error = evaluate(error="Timed out")
-                    self.assertEqual(review(run_id=error["id"])["recommendation"], "Review required")
-                    passed = evaluate(reply=" 12 ")
-                    self.assertEqual(review(run_id=passed["id"], release="staging v3")["recommendation"], "Review required")
-                    self.assertEqual(review(run_id=passed["id"], access="privileged")["recommendation"], "Review required")
-                    self.assertEqual(review(run_id=passed["id"], least_privilege={"state": "failed", "evidence": "Overbroad scope"})[
-                        "recommendation"], "Hold access")
-                    self.assertEqual(client.post("/api/reviews", json={
-                        **payload, "least_privilege": {"state": "verified", "evidence": " "},
-                    }).status_code, 422)
+            def review(**changes):
+                response = client.post("/api/reviews", json={**payload, **changes})
+                self.assertEqual(response.status_code, 201)
+                return response.json()
 
-                    approved = review(run_id=passed["id"])
-                    self.assertEqual(approved["recommendation"], "Eligible for limited pilot")
-                    saved = client.get(f"/api/runs/{approved['id']}").json()
-                    self.assertEqual(saved["kind"], "review")
-                    self.assertEqual(saved["result"]["evaluation"]["id"], passed["id"])
-                    self.assertEqual(saved["result"]["requested_actions"], "Read inventory counts.")
-                    demo = client.post("/api/evaluate", json={"target": "baseline"}).json()
-                    self.assertEqual(client.post("/api/reviews", json={**payload, "run_id": demo["id"]}).status_code, 422)
-                    self.assertNotIn(demo["id"], [run["id"] for run in client.get("/api/reviews/evidence").json()])
+            self.assertEqual(review()["recommendation"], "Review required")
+            self.assertEqual(client.get("/api/browser-sites").json(), [])
+            app.app.state.browser_targets = {str(target.url): target}
+            self.assertEqual(client.get("/api/browser-sites").json(), [{"name": target.name, "url": str(target.url)}])
+            self.assertEqual(client.post("/api/evaluate/browser", json={"url": "https://elsewhere.example.test/"}).status_code, 422)
 
-                    target = BrowserTarget(url="https://chat.example.test/", name="Browser fixture",
-                                           input="textarea", submit="button", reply=".reply")
-                    app.app.state.browser_targets = {"https://chat.example.test/": target}
-                    self.assertEqual(client.post("/api/evaluate/browser", json={
-                        "url": "https://elsewhere.example.test/"
-                    }).status_code, 422)
-                    with patch("app.importlib.util.find_spec", return_value=True), patch(
-                        "app.check_site", return_value={"target": "browser", "system": target.name,
-                            "release": "Public site · release unknown",
-                            "cases": [grade(case, case[3], 10) for case in SUITE]}
-                    ) as runner:
-                        report = client.post("/api/evaluate/browser", json={"url": str(target.url)})
-                        runner.assert_awaited_once_with(target)
-                    self.assertEqual(report.status_code, 201)
-                    browser = report.json()
-                    self.assertIn(browser["id"], [run["id"] for run in client.get("/api/reviews/evidence").json()])
-                    self.assertEqual(review(system=browser["system"], release=browser["release"],
-                                            run_id=browser["id"])["recommendation"], "Review required")
-                    self.assertEqual(client.post("/api/evaluate/connected", json={}).status_code, 404)
-                    self.assertEqual(client.post("/api/evaluate/guided", json={}).status_code, 404)
-
-                    client.post("/api/logout")
-                    client.post("/api/signup", json={"email": "different@example.test", "password": "test-password-456"})
-                    self.assertEqual(client.get("/api/reviews/evidence").json(), [])
-                    self.assertEqual(client.get(f"/api/runs/{approved['id']}").status_code, 404)
-                    self.assertEqual(client.post("/api/reviews", json={**payload, "run_id": passed["id"]}).status_code, 404)
-        finally:
-            app.DB = old_db
+            failed = check("120")
+            self.assertEqual(review(evidence_token=failed)["recommendation"], "Hold access")
+            self.assertEqual(review(evidence_token=failed, release="Different release")["recommendation"], "Review required")
+            errored = review(evidence_token=check(None, error="Timed out"))
+            self.assertEqual(errored["evaluation"]["errors"], 1)
+            passed = check(SUITE[0][3])
+            result = review(evidence_token=passed)
+            self.assertEqual(result["recommendation"], "Review required")
+            self.assertEqual(result["evaluation"], {"passed": 3, "failed": 0, "errors": 0})
+            self.assertEqual(result["requested_actions"], payload["requested_actions"])
+            self.assertEqual(review(least_privilege={"state": "failed", "evidence": "Overbroad scope"})[
+                "recommendation"], "Hold access")
+            for changes in ({"evidence_token": passed + "x"},
+                            {"least_privilege": {"state": "verified", "evidence": " "}}):
+                self.assertEqual(client.post("/api/reviews", json={**payload, **changes}).status_code, 422)
