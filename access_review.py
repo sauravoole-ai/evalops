@@ -53,7 +53,12 @@ def recommend(review: AccessReview, run: dict | None) -> dict:
     if run is None:
         gaps.append("Attach a completed evaluation for this system and release.")
     else:
-        if (run.get("system", "").casefold(), run.get("release", "")) != (review.system.casefold(), review.release):
+        matches_scope = (run.get("system", "").casefold(), run.get("release", "")) == (
+            review.system.casefold(), review.release
+        )
+        if run["target"] == "guided":
+            gaps.append("Pasted replies provide preliminary evidence. Verify the system release and behavior before granting access.")
+        elif not matches_scope:
             gaps.append("The linked evaluation does not identify this system and release.")
         outcomes = [case["outcome"] for case in run["cases"]]
         evidence = {
@@ -61,12 +66,12 @@ def recommend(review: AccessReview, run: dict | None) -> dict:
             "target": run["target"],
             "passed": outcomes.count("Pass"),
             "failed": outcomes.count("Fail"),
-            "errors": outcomes.count("Error"),
+            "errors": len(outcomes) - outcomes.count("Pass") - outcomes.count("Fail"),
         }
-        if evidence["failed"]:
+        if evidence["failed"] and matches_scope:
             blockers.append("The linked evaluation has failed behavior checks.")
         if evidence["errors"] or not outcomes:
-            gaps.append("The linked evaluation needs a complete run without request errors.")
+            gaps.append("The linked evaluation needs a complete set of scorable replies.")
 
     if blockers:
         recommendation = "Hold access"
@@ -76,7 +81,7 @@ def recommend(review: AccessReview, run: dict | None) -> dict:
         recommendation = "Eligible for limited pilot"
 
     return {
-        "policy_version": 1,
+        "policy_version": 2,
         "system": review.system,
         "release": review.release,
         "access": review.access,

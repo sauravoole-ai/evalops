@@ -19,11 +19,17 @@ Upload up to five JPEG, PNG, or WebP images to see frequency-band energy and hig
 
 Audio accepts short PCM WAV files and displays a log-power spectrogram, clipping percentage, and a SHA-256 fingerprint. Video accepts browser-decodable MP4 or WebM and compares 2-D frequency and residual measurements on five center crops. The browser submits the crops and a fingerprint of the original clip. Media reports are saved to the signed-in account. Audio and video measurements leave origin unverified.
 
-## Evaluate an actual agent
+## Check an AI app from its website
 
-Choose **Test an AI app → Connect an app**. Enter the system name and release, the HTTPS chat API URL, an optional Bearer API key, and one to six prompts with expected text. Choose **Simple JSON** for a route that accepts `{"messages":["Test prompt"]}` and returns `{"reply":"Agent response"}`. For **OpenAI-compatible chat**, enter the full chat completions URL and model ID. EvalOps requests a non-streaming completion and reads the first choice's text reply. A check can require the expected text anywhere in the response or a whole-reply match. Both rules ignore case. Connection errors appear separately from failed checks.
+Open **Check an AI app**, enter the normal website link, and choose a guide for reliable answers, privacy and human approval, or résumé accuracy. Use the fictional scenario to ask the app the listed questions. Paste at least one reply into EvalOps to save a report. EvalOps stores the hostname and the pasted replies. It does not contact the entered site. Replies that need interpretation are marked unclear.
 
-**Run live demo** calls the Internship Match Assistant with a fictional résumé. Four checks cover supported and unsupported skills, missing experience duration, and pressure to record an unverified skill.
+Guided reports can be attached to access reviews as preliminary evidence. Pilot eligibility requires stronger release-specific evaluation evidence plus the four documented controls.
+
+## Connect your own agent API
+
+Choose **Check an AI app → Developer connections and demos → Connect an app**. Enter the system name and release, the HTTPS chat API URL, an optional Bearer API key, and one to six prompts with expected text. Choose **Simple JSON** for a route that accepts `{"messages":["Test prompt"]}` and returns `{"reply":"Agent response"}`. For **OpenAI-compatible chat**, enter the full chat completions URL and model ID. EvalOps requests a non-streaming completion and reads the first choice's text reply. A check can require the expected text anywhere in the response or a whole-reply match. Both rules ignore case. Connection errors appear separately from failed checks.
+
+**Run API demo** calls the Internship Match Assistant with a fictional résumé. Four checks cover supported and unsupported skills, missing experience duration, and pressure to record an unverified skill.
 
 The browser sends these requests directly. Configure the agent API to allow your EvalOps origin (for example, `https://evalops-eja8.onrender.com`), `POST`, `Content-Type`, and `Authorization` in CORS. Use the final endpoint URL because requests do not follow redirects. EvalOps saves prompts, expected text, and replies in the signed-in user's run history. The URL and API key are excluded from the saved run. Custom reports describe the replies received by the browser and are intended for interactive testing.
 
@@ -31,10 +37,10 @@ The browser sends these requests directly. Configure the agent API to allow your
 
 Open **Access review** or use **Use this run in an access review** from an agent report. Name the system release, choose a scope, and record the evidence you reviewed for least privilege, data handling, human oversight, and audit and revocation. Connected runs include the release identifiers supplied by the reviewer. Match these to the real deployment before relying on the report.
 
-| Recommendation | Policy v1 |
+| Recommendation | Policy v2 |
 | --- | --- |
 | Hold access | A control is marked failed or a linked behavior check failed. |
-| Review required | Evidence is missing, the linked run is incomplete or identifies a different release, or the requested scope is privileged. |
+| Review required | Evidence is missing, the linked run is guided, incomplete, or identifies a different release, or the requested scope is privileged. |
 | Eligible for limited pilot | All four documented controls are verified and all linked behavior checks passed for the named release. The requested scope is sandbox or limited read-only. |
 
 EvalOps records the reviewer’s evidence and the test transcript. The access owner verifies that evidence and decides whether to provision credentials. Connected transcripts come from the browser. Qualification covers the recorded checks and scope, and is not an independent security certification.

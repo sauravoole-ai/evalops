@@ -169,3 +169,13 @@ footer span { padding: 0 4px; }
   .row { align-items: stretch; flex-direction: column; }
   .row label { width: 100%; }
 }
+
+.guided-start form { margin-top: 10px; }
+.guided-start { margin-top: 16px; }
+.agent-advanced { margin-top: 17px; }
+.agent-advanced .form-actions form { margin: 0; }
+.action-link { display: inline-block; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; white-space: nowrap; font-weight: 700; }
+.prompt-text { color: var(--ink); background: var(--panel); border-radius: 8px; padding: 10px 12px; margin: 7px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.guided-case { display: grid; justify-items: start; row-gap: 2px; }
+.guided-case label, .guided-case .prompt-text { width: 100%; }
+.guided-case label { margin-top: 8px; }

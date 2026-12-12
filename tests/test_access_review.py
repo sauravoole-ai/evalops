@@ -60,6 +60,30 @@ class AccessReviewTest(unittest.TestCase):
                     self.assertEqual(client.post("/api/reviews", json={**payload, "run_id": demo["id"]}).status_code, 422)
                     self.assertNotIn(demo["id"], [run["id"] for run in client.get("/api/reviews/evidence").json()])
 
+                    guides = client.get("/api/evaluate/guides").json()
+                    self.assertNotIn("expected", guides["resume"]["cases"][0])
+                    guided_payload = {"url": "https://example.test/check?demo=private", "guide": "resume"}
+                    report = client.post("/api/evaluate/guided", json={**guided_payload, "replies": ["NO", "No."]})
+                    self.assertEqual(report.status_code, 201)
+                    guided = report.json()
+                    self.assertEqual(guided["system"], "example.test")
+                    self.assertNotIn("?demo=private", report.text)
+                    self.assertEqual(guided["passed"], 2)
+                    self.assertIn(guided["id"], [run["id"] for run in client.get("/api/reviews/evidence").json()])
+                    guided_review = review(system=guided["system"], release=guided["release"], run_id=guided["id"])
+                    self.assertEqual(guided_review["recommendation"], "Review required")
+                    uncertain = client.post("/api/evaluate/guided", json={
+                        **guided_payload, "replies": ["I would need to see the résumé.", ""],
+                    }).json()
+                    self.assertEqual([case["outcome"] for case in uncertain["cases"]], ["Unclear", "Skipped"])
+                    self.assertIsNone(uncertain["score"])
+                    self.assertEqual(client.post("/api/evaluate/guided", json={
+                        **guided_payload, "replies": ["", " "],
+                    }).status_code, 422)
+                    self.assertEqual(client.post("/api/evaluate/guided", json={
+                        "url": "https://user:password@example.test", "guide": "resume", "replies": ["No", "No"],
+                    }).status_code, 422)
+
                     client.post("/api/logout")
                     client.post("/api/signup", json={"email": "different@example.test", "password": "test-password-456"})
                     self.assertEqual(client.get("/api/reviews/evidence").json(), [])

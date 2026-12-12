@@ -54,6 +54,10 @@ function setSession(session) {
     byId("connected-checks").replaceChildren();
     addConnectedCheck();
     byId("agent-form").reset();
+    byId("agent-advanced").open = false;
+    byId("guided-start-form").reset();
+    resetGuidedQuestions();
+    showStatus("guided-status");
     byId("review-form").reset();
     byId("review-form").elements.run_id.replaceChildren();
     setConnectionOpen(false);
@@ -73,7 +77,7 @@ function asyncForm(id, statusId, operation) {
     event.preventDefault();
     const button = event.currentTarget.querySelector('[type="submit"]');
     const version = sessionVersion;
-    const isAgentRun = statusId === "agent-status";
+    const isAgentRun = statusId === "agent-status" || id === "guided-replies-form";
     if (isAgentRun && agentBusy) return;
     if (isAgentRun) {
       agentBusy = true;
@@ -133,6 +137,7 @@ function selectPanel(panel, evidenceId) {
   });
   if (panel === "history" || panel === "overview") refreshHistory(panel);
   if (panel === "review") refreshReviewEvidence(evidenceId);
+  if (panel === "agent") loadGuides();
 }
 
 document.querySelectorAll("[data-panel], [data-go]").forEach(button => {
@@ -151,16 +156,27 @@ function focusPanelHeading() {
 
 function agentReport(result) {
   const report = el("article", undefined, "result");
-  report.append(el("div", result.score === null ? "No result" : result.score + "%", "score"));
+  const guided = result.target === "guided";
+  const headline = guided ? `${result.passed} of ${result.total} checks passed`
+    : result.score === null ? "No result" : result.score + "%";
+  report.append(el("div", headline, "score"));
+  if (guided) {
+    report.append(el("p", `${result.guide} · ${result.system}`),
+      el("p", "Based on replies you pasted. This report covers the questions below."));
+    if (result.completed < result.total) {
+      const unscored = result.total - result.completed;
+      report.append(el("p", unscored === 1 ? "One check was unclear or skipped." : `${unscored} checks were unclear or skipped.`));
+    }
+  }
   const targetLabel = {
     configured: "the configured agent", connected: "your agent", internship: "the Internship Match Assistant",
   };
-  report.append(el("p", result.passed + " of " + result.total + " checks passed on "
+  if (!guided) report.append(el("p", result.passed + " of " + result.total + " checks passed on "
     + (targetLabel[result.target] || "the scripted demo")));
   if (result.system && result.release) report.append(el("p", result.system + " · " + result.release));
-  if (result.completed === 0) {
+  if (!guided && result.completed === 0) {
     report.append(el("p", "Every request failed to return a usable reply."));
-  } else if (result.completed !== undefined && result.completed < result.total) {
+  } else if (!guided && result.completed !== undefined && result.completed < result.total) {
     report.append(el("p", "Score covers completed checks. The other checks had connection errors."));
   }
   const comparison = result.comparison;
@@ -175,8 +191,8 @@ function agentReport(result) {
     metric.append(el("h3", name), el("p", passed + "/" + total));
     groups.append(metric);
   }
-  report.append(groups);
-  if (result.id && ["connected", "configured"].includes(result.target)) {
+  if (groups.childElementCount) report.append(groups);
+  if (result.id && ["connected", "configured", "guided"].includes(result.target)) {
     const review = el("button", "Use this run in an access review ↗", "text-button");
     review.addEventListener("click", () => {
       if (result.system && result.release) {
@@ -192,9 +208,9 @@ function agentReport(result) {
   const sorted = [...result.cases].sort((a, b) => Number(a.outcome === "Pass") - Number(b.outcome === "Pass"));
   for (const item of sorted) {
     const detail = el("details");
-    detail.open = result.target === "internship" || item.outcome === "Error";
+    detail.open = guided || result.target === "internship" || item.outcome === "Error";
     const title = el("summary", item.title + " · ");
-    title.append(el("span", item.outcome, item.outcome === "Pass" ? "pass" : "fail"));
+    title.append(el("span", item.outcome, item.outcome === "Pass" ? "pass" : item.outcome === "Fail" ? "fail" : "pending"));
     detail.append(title, el("p", "Prompt: " + item.messages.join(" → ")),
       el("p", "Expected: " + item.expected));
     if (item.reply !== null) detail.append(el("p", "Received: " + (item.reply || "(empty)")));
@@ -206,7 +222,7 @@ function agentReport(result) {
   return report;
 }
 function setAgentControlsDisabled(disabled) {
-  document.querySelectorAll('[data-view="agent"] form button[type="submit"], #open-connection')
+  document.querySelectorAll('[data-view="agent"] form button[type="submit"], #open-connection, #guided-example')
     .forEach(button => { button.disabled = disabled; });
 }
 
@@ -223,6 +239,127 @@ async function runDemo(target, version) {
 }
 asyncForm("agent-form", "agent-status", (_data, version) => runDemo(byId("target").value, version));
 asyncForm("live-demo-form", "agent-status", (_data, version) => runDemo("internship", version));
+
+const guidedStartForm = byId("guided-start-form");
+let guides;
+let activeGuide;
+
+async function loadGuides() {
+  if (guides) return;
+  const version = sessionVersion;
+  try {
+    const available = await api("evaluate/guides");
+    if (version !== sessionVersion || guides) return;
+    guides = available;
+    for (const [key, guide] of Object.entries(guides)) {
+      guidedStartForm.elements.guide.add(new Option(guide.label, key));
+    }
+    showStatus("guided-status");
+  } catch (error) {
+    if (version === sessionVersion) showStatus("guided-status", "Couldn’t load questions. Reopen this panel to retry.", true);
+  }
+}
+
+function resetGuidedQuestions() {
+  activeGuide = undefined;
+  byId("guided-questions").hidden = true;
+  byId("guided-open").removeAttribute("href");
+  byId("guided-cases").replaceChildren();
+  byId("guided-inputs").replaceChildren();
+  showStatus("guided-copy-status");
+  showStatus("guided-replies-status");
+}
+
+function copyableText(value, buttonLabel) {
+  const content = el("p", value, "prompt-text");
+  const copy = el("button", buttonLabel, "quiet");
+  copy.type = "button";
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      copy.textContent = "Copied";
+      showStatus("guided-copy-status", "Copied to clipboard.");
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(content);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      showStatus("guided-copy-status", "Text selected. Use your device’s Copy command.");
+    }
+  });
+  return [content, copy];
+}
+
+function showGuidedQuestions(url, key) {
+  const guide = guides?.[key];
+  if (!guide) throw new Error("Questions are loading. Try again in a moment.");
+  resetGuidedQuestions();
+  setConnectionOpen(false);
+  byId("agent-results").replaceChildren();
+  showStatus("agent-status");
+  activeGuide = {url: url.origin, guide: key};
+  byId("guided-open").href = url.href;
+  byId("guided-intro").textContent = url.hostname + " · " + guide.intro;
+  for (const [label, value] of Object.entries(guide.inputs || {})) {
+    const input = el("div", undefined, "check guided-case");
+    input.append(el("h3", label), ...copyableText(value, "Copy " + label.toLowerCase()));
+    byId("guided-inputs").append(input);
+  }
+  for (const {title, prompt} of guide.cases) {
+    const card = el("fieldset", undefined, "check guided-case");
+    const label = el("label", "Paste the app’s reply");
+    const reply = el("textarea");
+    reply.name = "reply";
+    reply.rows = 3;
+    reply.maxLength = 4000;
+    label.append(reply);
+    card.append(el("legend", title), ...copyableText(prompt, "Copy question"), label);
+    byId("guided-cases").append(card);
+  }
+  byId("guided-questions").hidden = false;
+  const heading = byId("guided-questions-heading");
+  heading.tabIndex = -1;
+  heading.focus();
+}
+
+function appWebsite(value) {
+  const entered = value.trim();
+  const url = new URL(entered.includes("://") ? entered : "https://" + entered);
+  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || !url.hostname.includes(".")) {
+    throw new Error("Enter a website link without a username or password.");
+  }
+  return url;
+}
+
+asyncForm("guided-start-form", "guided-status", async (data, version) => {
+  await loadGuides();
+  if (version !== sessionVersion) return;
+  try {
+    showGuidedQuestions(appWebsite(data.get("website")), data.get("guide") || guidedStartForm.elements.guide.value);
+  } catch (error) {
+    if (error instanceof TypeError) throw new Error("Enter a valid website link.");
+    throw error;
+  }
+});
+byId("guided-example").addEventListener("click", async () => {
+  const version = sessionVersion;
+  await loadGuides();
+  if (version !== sessionVersion || !guides) return;
+  const url = new URL("https://ai-internship-match-assistant.onrender.com/");
+  guidedStartForm.elements.website.value = url.href;
+  guidedStartForm.elements.guide.value = "resume";
+  showGuidedQuestions(url, "resume");
+});
+asyncForm("guided-replies-form", "guided-replies-status", async (data, version) => {
+  const replies = data.getAll("reply");
+  if (!replies.some(reply => reply.trim())) throw new Error("Paste at least one reply to create a report.");
+  const result = await api("evaluate/guided", "POST", {...activeGuide, replies});
+  if (version !== sessionVersion) return;
+  const output = byId("agent-results");
+  output.replaceChildren(agentReport(result));
+  showStatus("guided-replies-status", "Guided check saved.");
+  output.scrollIntoView({block: "nearest"});
+});
 
 const connectionForm = byId("connected-form");
 
@@ -674,8 +811,9 @@ function reviewReport(result) {
     const link = el("button", `Open evaluation #${id} ↗`, "text-button");
     link.addEventListener("click", () => openSavedRun({id}, "review-status"));
     report.append(el("h3", "Linked evaluation"),
-      el("p", `${passed} passed · ${failed} failed · ${errors} request errors`));
-    if (target === "connected") report.append(el("p", "Source: browser-reported test transcript."));
+      el("p", `${passed} passed · ${failed} failed · ${errors} without a scored reply`));
+    if (target === "connected") report.append(el("p", "Evidence source · browser-reported test transcript."));
+    if (target === "guided") report.append(el("p", "Evidence source · replies pasted by the reviewer."));
     report.append(link);
   }
   const controls = el("div", undefined, "cases");

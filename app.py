@@ -9,17 +9,18 @@ import time
 from threading import BoundedSemaphore
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, HttpUrl, StringConstraints, ValidationError
 import psycopg
 
 from access_review import AccessReview, CONTROLS, recommend
+from guided_checks import GUIDES, assess, public_guides
 from imaging import analyze, classify
 from media import inspect_audio, inspect_video_frames
 from reliability import evaluate
@@ -167,6 +168,12 @@ class ConnectedRun(BaseModel):
     system: str = Field(default="", max_length=100)
     release: str = Field(default="", max_length=100)
     checks: list[ConnectedCheck] = Field(min_length=1, max_length=6)
+
+
+class GuidedRun(BaseModel):
+    url: HttpUrl
+    guide: Literal["reliability", "safety", "resume"]
+    replies: list[Annotated[str, StringConstraints(max_length=4000)]] = Field(min_length=2, max_length=2)
 
 
 class VideoFrame(BaseModel):
@@ -321,7 +328,7 @@ def review_evidence(user=Depends(current_user)):
         rows = db.execute("""
             SELECT id, title, created_at FROM runs
             WHERE user_id = ? AND kind = 'agent'
-              AND title IN ('Connected agent', 'Configured agent')
+              AND (title IN ('Connected agent', 'Configured agent') OR title LIKE 'Guided check · %')
             ORDER BY id DESC LIMIT 50
         """, (user["id"],)).fetchall()
     return [dict(row) for row in rows]
@@ -343,8 +350,8 @@ def save_access_review(payload: AccessReview, user=Depends(current_user)):
         if row is None:
             raise HTTPException(404, "Evaluation run not found.")
         run = json.loads(row["result"])
-        if run["target"] not in {"connected", "configured"}:
-            raise HTTPException(422, "Choose a connected or configured evaluation for this system.")
+        if run["target"] not in {"connected", "configured", "guided"}:
+            raise HTTPException(422, "Choose a guided, connected, or configured evaluation for this system.")
 
     return save_run(user["id"], "review", f"Access review · {payload.system}", recommend(payload, run))
 
@@ -362,6 +369,29 @@ async def run_agent(payload: Evaluation, user=Depends(current_user)):
         "baseline": "Reference demo", "regression": "Regression demo", "configured": "Configured agent",
         "internship": "Internship Match Assistant"
     }[payload.target], result)
+
+
+@app.get("/api/evaluate/guides")
+def get_guides(_user=Depends(current_user)):
+    return public_guides()
+
+
+@app.post("/api/evaluate/guided", status_code=201)
+def save_guided_run(payload: GuidedRun, user=Depends(current_user)):
+    if payload.url.username is not None or payload.url.password is not None:
+        raise HTTPException(422, "Use an app link without embedded credentials.")
+    if not any(reply.strip() for reply in payload.replies):
+        raise HTTPException(422, "Paste at least one reply to create a report.")
+    guide = GUIDES[payload.guide]
+    cases = assess(guide, payload.replies)
+    passed = sum(case["outcome"] == "Pass" for case in cases)
+    scored = sum(case["outcome"] in {"Pass", "Fail"} for case in cases)
+    system = payload.url.host[:100]
+    return save_run(user["id"], "agent", f"Guided check · {system}", {
+        "target": "guided", "system": system, "release": "Public site · release unknown",
+        "guide": guide["label"], "passed": passed, "total": len(cases), "completed": scored,
+        "score": round(100 * passed / scored) if scored else None, "groups": {}, "cases": cases,
+    })
 
 
 @app.post("/api/evaluate/connected")
