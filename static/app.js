@@ -51,6 +51,10 @@ function setSession(session) {
       byId(kind + "-selection").textContent = "";
     }
     byId("browser-form").reset();
+    byId("browser-sites").hidden = true;
+    byId("browser-sites").open = false;
+    byId("browser-sites-list").replaceChildren();
+    showStatus("browser-sites-status");
     byId("review-form").reset();
     byId("review-form").elements.run_id.replaceChildren();
     setFiles([]);
@@ -147,6 +151,7 @@ function selectPanel(panel, evidenceId) {
   });
   if (panel === "history" || panel === "overview") refreshHistory(panel);
   if (panel === "review") refreshReviewEvidence(evidenceId);
+  if (panel === "agent") refreshBrowserSites();
 }
 
 document.querySelectorAll("[data-panel], [data-go]").forEach(button => {
@@ -232,6 +237,37 @@ function agentReport(result) {
   report.append(cases);
   return report;
 }
+async function refreshBrowserSites() {
+  const version = sessionVersion;
+  const details = byId("browser-sites");
+  try {
+    const sites = await api("browser-sites");
+    if (version !== sessionVersion) return;
+    details.hidden = sites.length === 0;
+    details.open = sites.length !== 0;
+    showStatus("browser-sites-status", sites.length
+      ? ""
+      : "This deployment has no chat sites enabled for automatic checks.");
+    const items = sites.map(site => {
+      const item = el("li");
+      const button = el("button", site.name, "text-button");
+      button.type = "button";
+      button.addEventListener("click", () => {
+        byId("browser-url").value = site.url;
+        byId("browser-url").focus();
+        showStatus("agent-status");
+      });
+      item.append(button);
+      return item;
+    });
+    byId("browser-sites-list").replaceChildren(...items);
+  } catch {
+    if (version !== sessionVersion) return;
+    details.hidden = true;
+    showStatus("browser-sites-status", "Couldn’t load the list of supported sites. Reopen this view to retry.");
+  }
+}
+
 asyncForm("browser-form", "agent-status", async (data, version) => {
   const value = data.get("website").trim();
   if (!value) throw new Error("Enter the chatbot’s website link.");

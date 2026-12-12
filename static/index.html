@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0a1019">
   <title>EvalOps | AI Assurance Workspace</title>
   <link rel="stylesheet" href="/static/styles.css">
-  <script src="/static/app.js" defer></script>
+  <script src="/static/app.js?v=browser-sites" defer></script>
 </head>
 <body>
   <header class="mast">
@@ -90,7 +90,7 @@
         <div class="chatbot-entry">
           <div class="chatbot-intro">
             <h2>Check a chatbot</h2>
-            <p>Paste the website link. EvalOps asks three questions and shows how the chatbot answered.</p>
+            <p>Choose a supported chat site or paste its link. EvalOps asks three questions and shows the replies.</p>
           </div>
           <form id="browser-form">
             <label for="browser-url">Chatbot website</label>
@@ -101,6 +101,11 @@
             </div>
           </form>
           <p id="agent-status" class="status" role="status"></p>
+          <p id="browser-sites-status" class="status" role="status"></p>
+          <details id="browser-sites" hidden>
+            <summary>Supported chat sites</summary>
+            <ul id="browser-sites-list"></ul>
+          </details>
         </div>
         <div id="agent-results"></div>
       </section>

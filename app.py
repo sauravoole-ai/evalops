@@ -358,14 +358,24 @@ async def run_agent(payload: Evaluation, user=Depends(current_user)):
     return await run_in_threadpool(save_run, user["id"], "agent", title, result)
 
 
+@app.get("/api/browser-sites")
+def browser_sites(request: Request, user=Depends(current_user)):
+    return [
+        {"name": target.name, "url": url}
+        for url, target in request.app.state.browser_targets.items()
+    ]
+
+
 @app.post("/api/evaluate/browser", status_code=201)
 async def run_browser(payload: BrowserRun, request: Request, user=Depends(current_user)):
     try:
         target = request.app.state.browser_targets.get(website(payload.url))
     except ValueError as error:
         raise HTTPException(422, str(error))
+    if not request.app.state.browser_targets:
+        raise HTTPException(422, "This deployment has no chat sites enabled for automatic checks.")
     if target is None:
-        raise HTTPException(422, "This website isn’t supported for automatic checks yet.")
+        raise HTTPException(422, "Choose a supported chat site below and try again.")
     if importlib.util.find_spec("playwright") is None:
         raise HTTPException(503, "Browser checking is unavailable on this deployment.")
     if BROWSER_SLOT.locked():
