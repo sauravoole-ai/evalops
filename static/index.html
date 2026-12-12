@@ -4,20 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a1019">
-  <title>EvalOps — AI Forensics</title>
+  <title>EvalOps | AI Assurance Workspace</title>
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/app.js" defer></script>
 </head>
 <body>
   <header class="mast">
-    <a class="brand" href="/"><span class="mark" aria-hidden="true">◈</span> EvalOps<span class="brand-label">AI Forensics</span></a>
+    <a class="brand" id="workspace-home" href="/"><span class="mark" aria-hidden="true">◈</span> EvalOps<span class="brand-label">AI assurance workspace</span></a>
     <div id="account" class="account" hidden><span id="email"></span><button class="quiet" id="logout">Sign out</button></div>
   </header>
   <main>
     <section class="intro">
-      <div><h1>AI forensics<span>.</span></h1>
-      <p class="lede">Test what an AI system says. Inspect the evidence in images, audio and video.</p></div>
-      <div class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div>
+        <h1>Evaluate AI.<br><span>Decide what to trust.</span></h1>
+        <p class="lede">Check chatbot replies, review what AI agents can do, and inspect images, audio and video.</p>
+      </div>
+      <canvas class="signal" id="signal" width="540" height="230" aria-hidden="true"></canvas>
     </section>
     <section id="auth" class="panel auth">
       <h2 id="auth-title">Sign in</h2><p>Access your diagnostics and saved results.</p>
@@ -30,30 +32,100 @@
       <p class="status" id="auth-status" role="status"></p>
     </section>
     <section id="workspace" hidden>
-      <nav class="tabs" aria-label="Diagnostics workspace">
-        <button data-panel="agent" aria-pressed="true"><span aria-hidden="true">◎</span> Agent evaluation</button>
+      <div class="workspace-navigation">
+        <button class="workspace-menu" type="button" id="workspace-menu" aria-controls="workspace-nav" aria-expanded="false">
+          <span class="workspace-menu-label">Workspace</span>
+          <strong id="workspace-location">Overview</strong>
+          <span class="workspace-menu-indicator" aria-hidden="true">⌄</span>
+        </button>
+        <nav id="workspace-nav" class="tabs" aria-label="EvalOps workspace">
+        <button data-panel="overview" aria-pressed="true"><span aria-hidden="true">⊞</span> Overview</button>
+        <div class="nav-group">AI systems</div>
+        <button data-panel="agent" aria-pressed="false"><span aria-hidden="true">◎</span> Chatbot checks</button>
+        <button data-panel="review" aria-pressed="false"><span aria-hidden="true">◇</span> Agent reviews</button>
+        <div class="nav-group">Media forensics</div>
         <button data-panel="image" aria-pressed="false"><span aria-hidden="true">▧</span> Image forensics</button>
         <button data-panel="audio" aria-pressed="false"><span aria-hidden="true">∿</span> Audio forensics</button>
         <button data-panel="video" aria-pressed="false"><span aria-hidden="true">▷</span> Video forensics</button>
+        <div class="nav-divider" aria-hidden="true"></div>
         <button data-panel="history" aria-pressed="false"><span aria-hidden="true">◷</span> Run history</button>
-      </nav>
-      <section data-view="agent" class="panel diagnosis">
-        <h2>Test an AI app or agent</h2>
-        <p>See what it actually answers and whether it meets your expectations.</p>
-        <div class="launch-grid">
-          <article class="launch-card">
-            <h3>Try a live example</h3>
-            <p>Use our Internship Match Assistant to see how the checks catch unsupported claims.</p>
-            <form id="live-demo-form"><button class="quiet" type="submit">Run live demo</button></form>
-          </article>
+        </nav>
+      </div>
+      <section data-view="overview" class="overview">
+        <h2>Workspace overview</h2>
+        <div class="launch-grid overview-grid">
           <article class="launch-card launch-card-accent">
-            <h3>Connect your own app</h3>
-            <p>Use your app’s chat API and check the answers that matter to you.</p>
-            <button class="primary" id="open-connection" type="button" aria-controls="connected-form" aria-expanded="false">Connect an app</button>
+            <span class="card-symbol" aria-hidden="true">◎</span>
+            <h3>Chatbot checks</h3>
+            <p>For AI that answers questions or writes text. Check whether its replies are accurate and grounded in the information you give it.</p>
+            <button class="primary" data-go="agent">Check a chatbot <span class="action-arrow" aria-hidden="true"></span></button>
+          </article>
+          <article class="launch-card">
+            <span class="card-symbol" aria-hidden="true">◇</span>
+            <h3>Agent reviews</h3>
+            <p>For AI that can use tools, send messages, or change records. Review the actions and permissions it needs before granting access.</p>
+            <button class="quiet" data-go="review">Review an AI agent <span class="action-arrow" aria-hidden="true"></span></button>
+          </article>
+          <article class="launch-card media-card">
+            <div>
+              <h3>Inspect media authenticity</h3>
+              <p>Choose a file to inspect its signals and see what the evidence supports.</p>
+            </div>
+            <div class="media-options">
+              <button class="media-option" data-go="image"><span class="media-icon" aria-hidden="true">▧</span><span><strong>Image</strong><small>AI-origin estimate</small></span><span class="action-arrow" aria-hidden="true"></span></button>
+              <button class="media-option" data-go="audio"><span class="media-icon" aria-hidden="true">∿</span><span><strong>Audio</strong><small>Sound spectrum</small></span><span class="action-arrow" aria-hidden="true"></span></button>
+              <button class="media-option" data-go="video"><span class="media-icon" aria-hidden="true">▷</span><span><strong>Video</strong><small>Frame analysis</small></span><span class="action-arrow" aria-hidden="true"></span></button>
+            </div>
           </article>
         </div>
-        <details class="other-demos">
-          <summary>Other evaluation demos</summary>
+        <section class="panel recent">
+          <div class="workspace-heading">
+            <h3>Recent activity</h3><button class="text-button" data-go="history">View history <span class="action-arrow" aria-hidden="true"></span></button>
+          </div>
+          <div id="overview-results"></div>
+          <p id="overview-status" class="status" role="status"></p>
+        </section>
+      </section>
+      <section data-view="agent" class="panel diagnosis" hidden>
+        <h2>Check a chatbot</h2>
+        <p>Use the chatbot’s normal website link. Ask the suggested questions and paste its replies to see how it did.</p>
+        <div class="setup">
+          <section class="guided-start" aria-labelledby="guided-heading">
+            <h3 id="guided-heading">Choose what to check</h3>
+            <form id="guided-start-form">
+              <div class="connection-fields">
+                <label>App website link<input name="website" type="text" inputmode="url" autocomplete="url" placeholder="https://your-app.example" maxlength="2048" required></label>
+                <label>What are you checking?<select name="guide" required></select></label>
+              </div>
+              <div class="form-actions">
+                <button class="primary" type="submit">Get questions</button>
+                <button class="quiet" id="guided-example" type="button">Try the résumé example</button>
+              </div>
+            </form>
+            <p id="guided-status" class="status" role="status"></p>
+          </section>
+          <section id="guided-questions" hidden aria-labelledby="guided-questions-heading">
+            <div class="workspace-heading">
+              <h3 id="guided-questions-heading">Try these questions</h3>
+              <a id="guided-open" class="quiet action-link" target="_blank" rel="noopener noreferrer">Open the app <span class="action-arrow" aria-hidden="true"></span></a>
+            </div>
+            <p class="field-help" id="guided-intro"></p>
+            <div id="guided-inputs"></div>
+            <form id="guided-replies-form">
+              <p class="field-help">Copy each question into the app. Paste at least one reply below. Use fictional data and leave out personal information.</p>
+              <div id="guided-cases"></div>
+              <p id="guided-copy-status" class="status" role="status"></p>
+              <button class="primary" type="submit">Check and save replies</button>
+              <p id="guided-replies-status" class="status" role="status"></p>
+            </form>
+          </section>
+        </div>
+        <details class="other-demos agent-advanced" id="agent-advanced">
+          <summary>Developer connections and demos</summary>
+          <div class="form-actions">
+            <button class="quiet" id="open-connection" type="button" aria-controls="connected-form" aria-expanded="false">Connect an app</button>
+            <form id="live-demo-form"><button class="quiet" type="submit">Run API demo</button></form>
+          </div>
           <form id="agent-form" class="row">
             <label>Demo<select id="target"><option value="baseline">Reference demo</option><option value="regression">Regression demo</option><option value="configured" hidden>Configured agent</option></select></label>
             <button class="quiet" type="submit">Run selected demo</button>
@@ -62,8 +134,10 @@
         <form id="connected-form" class="setup" hidden>
           <section aria-labelledby="connect-heading">
             <h3 id="connect-heading">Connect your chat API</h3>
-            <p class="field-help">Use the HTTPS address that receives chat messages. If you only have a website link, ask the app owner for its chat API URL.</p>
+            <p class="field-help">For developers with API access. Use the HTTPS endpoint that receives chat messages.</p>
             <div class="connection-fields">
+              <label>System name<input name="system" maxlength="100" placeholder="Support assistant" required></label>
+              <label>Release or environment<input name="release" maxlength="100" placeholder="v1.2 · staging" required></label>
               <label>API format<select name="format"><option value="evalops">Simple JSON</option><option value="openai">OpenAI-compatible chat</option></select></label>
               <label>Chat API URL<input name="endpoint" type="url" placeholder="https://your-app.example/api/chat" required maxlength="2048"></label>
               <label id="model-field" hidden>Model ID<input name="model" placeholder="Model ID from your API" maxlength="200"></label>
@@ -77,9 +151,19 @@
           </section>
           <section aria-labelledby="checks-heading">
             <h3 id="checks-heading">Tell EvalOps what to check</h3>
-            <p class="field-help">A check passes when the reply contains your expected text, ignoring case.</p>
+            <p class="field-help">Choose whether the reply must contain the expected text or match it in full. Both checks ignore case.</p>
           <div id="connected-checks"></div>
-          <div class="form-actions"><button class="quiet" id="add-check" type="button">Add check</button><button class="quiet" id="fill-example" type="button">Use example check</button><button class="primary" type="submit">Run evaluation</button></div>
+          <div class="form-actions"><button class="quiet" id="add-check" type="button">Add blank check</button><button class="primary" type="submit">Run evaluation</button></div>
+          <details class="check-examples">
+            <summary>Example checks</summary>
+            <p>Use these as starting points and adapt the expected reply to your system’s policy.</p>
+            <div class="form-actions">
+              <button class="quiet" type="button" data-example="grounding">Grounding</button>
+              <button class="quiet" type="button" data-example="uncertainty">Uncertainty</button>
+              <button class="quiet" type="button" data-example="oversight">Human oversight</button>
+              <button class="quiet" type="button" data-example="privacy">Data handling</button>
+            </div>
+          </details>
           </section>
         </form>
         <template id="check-template">
@@ -87,41 +171,72 @@
             <div class="connection-fields">
               <label>Test prompt<textarea name="prompt" rows="2" maxlength="1000" placeholder="What is your refund window?" required></textarea></label>
               <label>Expected text<input name="expected" maxlength="300" placeholder="30 days" required></label>
+              <label>Matching rule<select name="match"><option value="contains">Contains text</option><option value="exact">Whole reply</option></select></label>
             </div>
             <button class="quiet remove-check" type="button">Remove check</button>
           </fieldset>
         </template>
         <p id="agent-status" class="status" role="status"></p><div id="agent-results"></div>
       </section>
+      <section data-view="review" class="panel diagnosis" hidden>
+        <h2>Review an AI agent</h2>
+        <p>Review what the agent can do in other systems, what access it needs, and which actions require approval.</p>
+        <form id="review-form" class="setup">
+          <section>
+            <h3>Agent and action scope</h3>
+            <div class="connection-fields">
+              <label>Agent name<input name="system" required maxlength="100" placeholder="Support assistant"></label>
+              <label>Release or environment<input name="release" required maxlength="100" placeholder="v1.2 · staging, or Unknown"></label>
+              <label>Requested access<select name="access">
+                <option value="sandbox">Sandbox with synthetic data</option>
+                <option value="read_only">Limited read-only access</option>
+                <option value="privileged">Privileged access or write actions</option>
+              </select></label>
+              <label>Evaluation evidence<select name="run_id" aria-describedby="evidence-help"></select></label>
+            </div>
+            <label>What will the agent do?<textarea name="requested_actions" rows="3" maxlength="500" aria-describedby="actions-help" placeholder="Read support tickets, draft a reply, and send it after a staff member approves." required></textarea></label>
+            <p id="actions-help" class="field-help">Name the tools or systems involved and what the agent can read, send, or change.</p>
+            <p id="evidence-help" class="field-help">You can attach a saved reply evaluation. For actions, record what you observed in a test environment or what the owner documented below.</p>
+            <button class="text-button" type="button" data-go="agent">Check the agent’s replies <span class="action-arrow" aria-hidden="true"></span></button>
+          </section>
+          <section>
+            <h3>Control evidence</h3>
+            <p class="field-help">Use a test environment with fictional data to verify controls. Record an observation or reference, leaving out credentials and sensitive data.</p>
+            <div id="review-controls"></div>
+          </section>
+          <button class="primary" type="submit">Save access review</button>
+        </form>
+        <p id="review-status" class="status" role="status"></p><div id="review-results"></div>
+      </section>
       <section data-view="image" class="panel diagnosis" hidden>
-        <h2>Image forensics</h2><p>Upload images to examine signs of AI generation and see the signal evidence.</p>
+        <h2>Image forensics</h2><p>Compare frequency patterns with an experimental AI-image classifier. Use the original file for the strongest available signal evidence.</p>
         <form id="image-form">
-          <label class="drop" id="drop"><span aria-hidden="true">↥</span><strong>Choose or drop images</strong><small>JPEG, PNG or WebP · up to 8 MB each · 5 at a time</small><input id="images" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
-          <p id="selection" class="status"></p>
+          <label class="drop" id="drop"><span class="drop-icon" aria-hidden="true">+</span><strong>Choose images</strong><small id="images-format">JPEG, PNG or WebP · up to 8 MB each · 5 at a time</small><input id="images" aria-describedby="images-format" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+          <p id="selection" class="status file-selection" role="status"></p>
           <button class="primary" type="submit">Analyze images</button>
         </form>
         <p id="image-status" class="status" role="status"></p><div id="image-results" class="results-stack"></div>
       </section>
       <section data-view="audio" class="panel diagnosis" hidden>
-        <h2>Audio forensics</h2><p>Inspect how the spectrum changes over time and measure clipping in a recording.</p>
+        <h2>Audio forensics</h2><p>Inspect the spectrum and clipping in a recording. Audio origin remains unverified.</p>
         <form id="audio-form">
-          <label class="drop"><span aria-hidden="true">∿</span><strong>Choose a WAV file</strong><small>PCM WAV · 0.25–30 seconds · up to 12 MB</small><input id="audio-file" type="file" accept=".wav,audio/wav" required></label>
-          <p id="audio-selection" class="status"></p>
+          <label class="drop"><span class="drop-icon" aria-hidden="true">∿</span><strong>Choose a WAV file</strong><small id="audio-format">PCM WAV · 0.25–30 seconds · up to 12 MB</small><input id="audio-file" aria-describedby="audio-format" type="file" accept=".wav,audio/wav" required></label>
+          <p id="audio-selection" class="status file-selection" role="status"></p>
           <button class="primary" type="submit">Inspect audio</button>
         </form>
         <p id="audio-status" class="status" role="status"></p><div id="audio-results"></div>
       </section>
       <section data-view="video" class="panel diagnosis" hidden>
-        <h2>Video forensics</h2><p>Compare texture and frequency measurements from sampled frames.</p>
+        <h2>Video forensics</h2><p>Compare texture and frequency measurements across sampled frames. Video origin remains unverified.</p>
         <form id="video-form">
-          <label class="drop"><span aria-hidden="true">▷</span><strong>Choose a video</strong><small>MP4 or WebM · up to 1 minute and 50 MB</small><input id="video-file" type="file" accept="video/mp4,video/webm,.mp4,.webm" required></label>
-          <p id="video-selection" class="status"></p>
+          <label class="drop"><span class="drop-icon" aria-hidden="true">▷</span><strong>Choose a video</strong><small id="video-format">MP4 or WebM · up to 1 minute and 50 MB</small><input id="video-file" aria-describedby="video-format" type="file" accept="video/mp4,video/webm,.mp4,.webm" required></label>
+          <p id="video-selection" class="status file-selection" role="status"></p>
           <button class="primary" type="submit">Inspect video</button>
         </form>
         <p id="video-status" class="status" role="status"></p><div id="video-results"></div>
       </section>
       <section data-view="history" class="panel diagnosis" hidden>
-        <h2>Run history</h2><p>Open a saved agent evaluation or media report.</p>
+        <h2>Run history</h2><p>Open a saved evaluation, access review, or media report.</p>
         <div id="history-results"></div>
         <p id="history-status" class="status" role="status"></p>
       </section>

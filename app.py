@@ -9,24 +9,28 @@ import time
 from threading import BoundedSemaphore
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, HttpUrl, StringConstraints, ValidationError
 import psycopg
 
-from imaging import analyze, classify
+from access_review import AccessReview, CONTROLS, recommend
+from guided_checks import GUIDES, assess, public_guides
+from imaging import analyze_with_dimensions, classify
 from media import inspect_audio, inspect_video_frames
 from reliability import evaluate
 
 ROOT = Path(__file__).resolve().parent
 DATABASE_URL = os.getenv("DATABASE_URL")
 DB = Path(os.getenv("EVALOPS_DB", ROOT / "evalops.sqlite3"))
-MODEL = Path(os.getenv("EVALOPS_MODEL", ROOT / "models" / "tiny-genimage-baseline.json"))
+BASELINE_MODEL = ROOT / "models" / "tiny-genimage-baseline.json"
+MODEL = Path(os.getenv("EVALOPS_MODEL", BASELINE_MODEL)).resolve()
+BASELINE_MIN_SHORT_EDGE = 128
 ORIGIN = os.getenv("EVALOPS_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
 COOKIE = "evalops_session"
 SESSION_SECONDS = 24 * 60 * 60
@@ -156,13 +160,22 @@ class Evaluation(BaseModel):
 class ConnectedCheck(BaseModel):
     prompt: str = Field(min_length=1, max_length=1000)
     expected: str = Field(min_length=1, max_length=300)
+    match: Literal["contains", "exact"] = "contains"
     reply: str | None = Field(default=None, max_length=2000)
     error: str | None = Field(default=None, max_length=250)
     latency_ms: int = Field(ge=0, le=15_000)
 
 
 class ConnectedRun(BaseModel):
+    system: str = Field(default="", max_length=100)
+    release: str = Field(default="", max_length=100)
     checks: list[ConnectedCheck] = Field(min_length=1, max_length=6)
+
+
+class GuidedRun(BaseModel):
+    url: HttpUrl
+    guide: Literal["reliability", "safety", "resume"]
+    replies: list[Annotated[str, StringConstraints(max_length=4000)]] = Field(min_length=2, max_length=2)
 
 
 class VideoFrame(BaseModel):
@@ -311,16 +324,76 @@ def run_detail(run_id: int, user=Depends(current_user)):
     return {"id": row["id"], "kind": row["kind"], "result": json.loads(row["result"])}
 
 
+@app.get("/api/reviews/evidence")
+def review_evidence(user=Depends(current_user)):
+    with database() as db:
+        rows = db.execute("""
+            SELECT id, title, created_at FROM runs
+            WHERE user_id = ? AND kind = 'agent'
+              AND (title IN ('Connected agent', 'Configured agent') OR title LIKE 'Guided check · %')
+            ORDER BY id DESC LIMIT 50
+        """, (user["id"],)).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.post("/api/reviews", status_code=201)
+def save_access_review(payload: AccessReview, user=Depends(current_user)):
+    for key, label in CONTROLS.items():
+        control = getattr(payload, key)
+        if control.state != "unknown" and not control.evidence:
+            raise HTTPException(422, f"Describe the evidence for {label.lower()}.")
+
+    run = None
+    if payload.run_id is not None:
+        with database() as db:
+            row = db.execute("""
+                SELECT result FROM runs WHERE id = ? AND user_id = ? AND kind = 'agent'
+            """, (payload.run_id, user["id"])).fetchone()
+        if row is None:
+            raise HTTPException(404, "Evaluation run not found.")
+        run = json.loads(row["result"])
+        if run["target"] not in {"connected", "configured", "guided"}:
+            raise HTTPException(422, "Choose a guided, connected, or configured evaluation for this system.")
+
+    return save_run(user["id"], "review", f"Access review · {payload.system}", recommend(payload, run))
+
+
 @app.post("/api/evaluate")
 async def run_agent(payload: Evaluation, user=Depends(current_user)):
     try:
         result = await evaluate(payload.target)
     except ValueError as error:
         raise HTTPException(422, str(error))
+    if payload.target == "configured":
+        result["system"] = os.getenv("EVALOPS_AGENT_NAME", "").strip()[:100]
+        result["release"] = os.getenv("EVALOPS_AGENT_RELEASE", "").strip()[:100]
     return await run_in_threadpool(save_run, user["id"], "agent", {
         "baseline": "Reference demo", "regression": "Regression demo", "configured": "Configured agent",
         "internship": "Internship Match Assistant"
     }[payload.target], result)
+
+
+@app.get("/api/evaluate/guides")
+def get_guides(_user=Depends(current_user)):
+    return public_guides()
+
+
+@app.post("/api/evaluate/guided", status_code=201)
+def save_guided_run(payload: GuidedRun, user=Depends(current_user)):
+    if payload.url.username is not None or payload.url.password is not None:
+        raise HTTPException(422, "Use an app link without embedded credentials.")
+    if not any(reply.strip() for reply in payload.replies):
+        raise HTTPException(422, "Paste at least one reply to create a report.")
+    guide = GUIDES[payload.guide]
+    cases = assess(guide, payload.replies)
+    passed = sum(case["outcome"] == "Pass" for case in cases)
+    scored = sum(case["outcome"] in {"Pass", "Fail"} for case in cases)
+    system = payload.url.host[:100]
+    return save_run(user["id"], "agent", f"Guided check · {system}", {
+        "target": "guided", "system": system, "release": "Public site · release unknown",
+        "guide": guide["label"], "passed": passed, "total": len(cases), "completed": scored,
+        "score": round(100 * passed / scored) if scored else None, "groups": {}, "cases": cases,
+    })
 
 
 @app.post("/api/evaluate/connected")
@@ -332,17 +405,22 @@ def save_connected_run(payload: ConnectedRun, user=Depends(current_user)):
             raise HTTPException(422, "Each check needs a prompt, expected text, and a reply or request error.")
         if check.error:
             outcome, explanation = "Error", check.error
-        elif expected.casefold() in check.reply.casefold():
-            outcome, explanation = "Pass", "The reply contains the expected text."
         else:
-            outcome, explanation = "Fail", "The expected text was missing from the reply."
+            actual = check.reply.strip().casefold()
+            expected_normalized = expected.casefold()
+            matched = actual == expected_normalized if check.match == "exact" else expected_normalized in actual
+            outcome = "Pass" if matched else "Fail"
+            explanation = f"Match rule: {'whole reply' if check.match == 'exact' else 'contains text'} (ignores case)."
         cases.append({"group": "Custom checks", "title": f"Check {index}", "messages": [prompt],
                       "expected": expected, "reply": check.reply, "outcome": outcome,
                       "explanation": explanation, "latency_ms": check.latency_ms})
     passed = sum(case["outcome"] == "Pass" for case in cases)
     total = len(cases)
+    completed = sum(case["outcome"] != "Error" for case in cases)
     return save_run(user["id"], "agent", "Connected agent", {
-        "target": "connected", "passed": passed, "total": total, "score": round(100 * passed / total),
+        "target": "connected", "system": payload.system.strip(), "release": payload.release.strip(),
+        "passed": passed, "total": total, "completed": completed,
+        "score": round(100 * passed / completed) if completed else None,
         "groups": {"Custom checks": {"passed": passed, "total": total}}, "cases": cases,
     })
 
@@ -355,17 +433,22 @@ async def run_image(request: Request, user=Depends(current_user)):
             raise HTTPException(413, "Each image must be under 8 MB.")
         data.extend(chunk)
     try:
-        features, marker = await run_in_threadpool(analyze, bytes(data))
+        features, marker, (width, height) = await run_in_threadpool(analyze_with_dimensions, bytes(data))
     except (ValueError, OSError, SyntaxError, Image.DecompressionBombError) as error:
         detail = str(error) if type(error) is ValueError and str(error).startswith("Images") else "Upload a supported still JPEG, PNG or WebP."
         raise HTTPException(422, detail)
-    try:
-        score, verdict = await run_in_threadpool(classify, features, MODEL)
-    except (ValueError, OSError, KeyError, TypeError):
-        logging.getLogger(__name__).exception("Unable to load image model")
-        score, verdict = None, "Inconclusive"
+    score, verdict = None, "Inconclusive"
+    minimum_edge = None
+    if MODEL == BASELINE_MODEL and min(width, height) < BASELINE_MIN_SHORT_EDGE:
+        minimum_edge = BASELINE_MIN_SHORT_EDGE
+    else:
+        try:
+            score, verdict = await run_in_threadpool(classify, features, MODEL)
+        except (ValueError, OSError, KeyError, TypeError):
+            logging.getLogger(__name__).exception("Unable to load image model")
     filename = (request.query_params.get("name") or "Image")[:120]
     result = {"name": filename, "features": features, "metadata_marker": marker,
+              "width": width, "height": height, "score_min_short_edge": minimum_edge,
               "sha256": hashlib.sha256(data).hexdigest(),
               "score": None if score is None else round(score * 100, 1), "verdict": verdict}
     return await run_in_threadpool(save_run, user["id"], "image", filename, result)
