@@ -26,6 +26,7 @@ class AccessReview(BaseModel):
 
     system: str = Field(min_length=1, max_length=100)
     release: str = Field(min_length=1, max_length=100)
+    requested_actions: str = Field(default="", max_length=500)
     access: Literal["sandbox", "read_only", "privileged"]
     run_id: int | None = Field(default=None, gt=0, le=2**53 - 1)
     least_privilege: ControlEvidence
@@ -85,6 +86,7 @@ def recommend(review: AccessReview, run: dict | None) -> dict:
         "system": review.system,
         "release": review.release,
         "access": review.access,
+        "requested_actions": review.requested_actions,
         "controls": controls,
         "evaluation": evidence,
         "recommendation": recommendation,

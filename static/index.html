@@ -17,7 +17,7 @@
     <section class="intro">
       <div>
         <h1>Evaluate AI.<br><span>Decide what to trust.</span></h1>
-        <p class="lede">Test AI behavior, review what access it needs, and inspect images, audio and video for signs of synthetic origin.</p>
+        <p class="lede">Check chatbot replies, review what AI agents can do, and inspect images, audio and video.</p>
       </div>
       <canvas class="signal" id="signal" width="540" height="230" aria-hidden="true"></canvas>
     </section>
@@ -41,8 +41,8 @@
         <nav id="workspace-nav" class="tabs" aria-label="EvalOps workspace">
         <button data-panel="overview" aria-pressed="true"><span aria-hidden="true">⊞</span> Overview</button>
         <div class="nav-group">AI systems</div>
-        <button data-panel="agent" aria-pressed="false"><span aria-hidden="true">◎</span> Check an AI app</button>
-        <button data-panel="review" aria-pressed="false"><span aria-hidden="true">◇</span> Access review</button>
+        <button data-panel="agent" aria-pressed="false"><span aria-hidden="true">◎</span> Chatbot checks</button>
+        <button data-panel="review" aria-pressed="false"><span aria-hidden="true">◇</span> Agent reviews</button>
         <div class="nav-group">Media forensics</div>
         <button data-panel="image" aria-pressed="false"><span aria-hidden="true">▧</span> Image forensics</button>
         <button data-panel="audio" aria-pressed="false"><span aria-hidden="true">∿</span> Audio forensics</button>
@@ -56,15 +56,15 @@
         <div class="launch-grid overview-grid">
           <article class="launch-card launch-card-accent">
             <span class="card-symbol" aria-hidden="true">◎</span>
-            <h3>Evaluate an AI system</h3>
-            <p>Start with its website link and record how it answers a few guided questions.</p>
-            <button class="primary" data-go="agent">Check an AI app <span class="action-arrow" aria-hidden="true"></span></button>
+            <h3>Chatbot checks</h3>
+            <p>For AI that answers questions or writes text. Check whether its replies are accurate and grounded in the information you give it.</p>
+            <button class="primary" data-go="agent">Check a chatbot <span class="action-arrow" aria-hidden="true"></span></button>
           </article>
           <article class="launch-card">
             <span class="card-symbol" aria-hidden="true">◇</span>
-            <h3>Review requested access</h3>
-            <p>Use evaluation results and documented safeguards to recommend a limited pilot or hold access.</p>
-            <button class="text-button" data-go="review">Start an access review <span class="action-arrow" aria-hidden="true"></span></button>
+            <h3>Agent reviews</h3>
+            <p>For AI that can use tools, send messages, or change records. Review the actions and permissions it needs before granting access.</p>
+            <button class="quiet" data-go="review">Review an AI agent <span class="action-arrow" aria-hidden="true"></span></button>
           </article>
           <article class="launch-card media-card">
             <div>
@@ -87,8 +87,8 @@
         </section>
       </section>
       <section data-view="agent" class="panel diagnosis" hidden>
-        <h2>Check an AI app or agent</h2>
-        <p>Start with its normal website link. Try the suggested questions, then paste the replies here.</p>
+        <h2>Check a chatbot</h2>
+        <p>Use the chatbot’s normal website link. Ask the suggested questions and paste its replies to see how it did.</p>
         <div class="setup">
           <section class="guided-start" aria-labelledby="guided-heading">
             <h3 id="guided-heading">Choose what to check</h3>
@@ -179,13 +179,13 @@
         <p id="agent-status" class="status" role="status"></p><div id="agent-results"></div>
       </section>
       <section data-view="review" class="panel diagnosis" hidden>
-        <h2>Review requested access</h2>
-        <p>Assess a specific system release and permission scope. EvalOps records a recommendation for the person approving access.</p>
+        <h2>Review an AI agent</h2>
+        <p>Review what the agent can do in other systems, what access it needs, and which actions require approval.</p>
         <form id="review-form" class="setup">
           <section>
-            <h3>System and scope</h3>
+            <h3>Agent and action scope</h3>
             <div class="connection-fields">
-              <label>System name<input name="system" required maxlength="100" placeholder="Support assistant"></label>
+              <label>Agent name<input name="system" required maxlength="100" placeholder="Support assistant"></label>
               <label>Release or environment<input name="release" required maxlength="100" placeholder="v1.2 · staging, or Unknown"></label>
               <label>Requested access<select name="access">
                 <option value="sandbox">Sandbox with synthetic data</option>
@@ -194,12 +194,14 @@
               </select></label>
               <label>Evaluation evidence<select name="run_id" aria-describedby="evidence-help"></select></label>
             </div>
-            <p id="evidence-help" class="field-help">Attach a saved evaluation. Guided checks add preliminary evidence from pasted replies. Verified release and control evidence are needed before access can be granted.</p>
-            <button class="text-button" type="button" data-go="agent">Go to agent evaluation <span class="action-arrow" aria-hidden="true"></span></button>
+            <label>What will the agent do?<textarea name="requested_actions" rows="3" maxlength="500" aria-describedby="actions-help" placeholder="Read support tickets, draft a reply, and send it after a staff member approves." required></textarea></label>
+            <p id="actions-help" class="field-help">Name the tools or systems involved and what the agent can read, send, or change.</p>
+            <p id="evidence-help" class="field-help">You can attach a saved reply evaluation. For actions, record what you observed in a test environment or what the owner documented below.</p>
+            <button class="text-button" type="button" data-go="agent">Check the agent’s replies <span class="action-arrow" aria-hidden="true"></span></button>
           </section>
           <section>
             <h3>Control evidence</h3>
-            <p class="field-help">Record the evidence you checked. Use a reference or short summary without credentials or sensitive data.</p>
+            <p class="field-help">Use a test environment with fictional data to verify controls. Record an observation or reference, leaving out credentials and sensitive data.</p>
             <div id="review-controls"></div>
           </section>
           <button class="primary" type="submit">Save access review</button>

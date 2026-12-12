@@ -224,7 +224,7 @@ function agentReport(result) {
   }
   if (groups.childElementCount) report.append(groups);
   if (result.id && ["connected", "configured", "guided"].includes(result.target)) {
-    const review = el("button", "Use this run in an access review", "text-button");
+    const review = el("button", "Use this run in an agent review", "text-button");
     review.addEventListener("click", () => {
       if (result.system && result.release) {
         reviewForm.elements.system.value = result.system;
@@ -767,10 +767,10 @@ const accessLabels = {
 };
 const stateLabels = {unknown: "Needs verification", verified: "Verified by reviewer", failed: "Control failed"};
 const controlFields = [
-  ["least_privilege", "Least privilege", "Verify that the system only has the permissions needed for this scope."],
+  ["least_privilege", "Least privilege", "Verify which tools and data the agent can access and whether its permissions match the requested actions."],
   ["data_handling", "Data handling", "Verify which data can enter the system and how it is stored or shared."],
-  ["human_approval", "Human oversight", "Verify that a person can review decisions and approve consequential actions."],
-  ["audit_and_revocation", "Audit and revocation", "Verify that activity can be reviewed and access can be revoked."],
+  ["human_approval", "Human oversight", "Verify that the agent waits for approval before sending a message or performing another action that requires it."],
+  ["audit_and_revocation", "Audit and revocation", "Verify that completed actions can be reviewed and that revoking access stops further actions."],
 ];
 const reviewForm = byId("review-form");
 
@@ -831,6 +831,9 @@ function reviewReport(result) {
   const tone = result.blockers.length ? "fail" : result.gaps.length ? "pending" : "pass";
   report.append(el("div", result.recommendation, "score " + tone),
     el("p", `${result.system} · ${result.release} · ${accessLabels[result.access]}`));
+  if (result.requested_actions) {
+    report.append(el("h3", "Requested actions"), el("p", result.requested_actions, "action-notes"));
+  }
   for (const [title, findings] of [["Blockers", result.blockers], ["Evidence gaps", result.gaps]]) {
     if (!findings.length) continue;
     const list = el("ul", undefined, "review-findings");
@@ -859,8 +862,10 @@ function reviewReport(result) {
 }
 
 asyncForm("review-form", "review-status", async (data, version) => {
-  const review = Object.fromEntries(["system", "release", "access"].map(key => [key, data.get(key).trim()]));
-  if (!review.system || !review.release) throw new Error("Enter a system name and release.");
+  const review = Object.fromEntries(["system", "release", "access", "requested_actions"].map(key => [key, data.get(key).trim()]));
+  if (!review.system || !review.release || !review.requested_actions) {
+    throw new Error("Enter the agent name, release, and requested actions.");
+  }
   review.run_id = Number(data.get("run_id")) || null;
   for (const [key] of controlFields) {
     review[key] = {state: data.get(key + "_state"), evidence: data.get(key + "_evidence").trim()};
@@ -906,7 +911,7 @@ async function openSavedRun(run, statusId) {
   }
 }
 
-const runKind = {agent: "Evaluation", review: "Access review", image: "Image", audio: "Audio", video: "Video"};
+const runKind = {agent: "Reply evaluation", review: "Agent review", image: "Image", audio: "Audio", video: "Video"};
 const historyRequests = new Map();
 async function refreshHistory(panel) {
   const version = sessionVersion;

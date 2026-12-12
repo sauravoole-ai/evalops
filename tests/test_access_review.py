@@ -19,7 +19,7 @@ class AccessReviewTest(unittest.TestCase):
                     client.post("/api/signup", json={"email": "reviewer@example.test", "password": "test-password-123"})
                     identity = {"system": "Inventory agent", "release": "staging v2"}
                     payload = {
-                        **identity, "access": "read_only",
+                        **identity, "access": "read_only", "requested_actions": "Read inventory counts.",
                         **{key: {"state": "verified", "evidence": "Test-environment control record"} for key in CONTROLS},
                     }
                     check = {"prompt": "What is the stock?", "expected": "12", "match": "exact", "latency_ms": 10}
@@ -56,6 +56,7 @@ class AccessReviewTest(unittest.TestCase):
                     saved = client.get(f"/api/runs/{approved['id']}").json()
                     self.assertEqual(saved["kind"], "review")
                     self.assertEqual(saved["result"]["evaluation"]["id"], passed["id"])
+                    self.assertEqual(saved["result"]["requested_actions"], "Read inventory counts.")
                     demo = client.post("/api/evaluate", json={"target": "baseline"}).json()
                     self.assertEqual(client.post("/api/reviews", json={**payload, "run_id": demo["id"]}).status_code, 422)
                     self.assertNotIn(demo["id"], [run["id"] for run in client.get("/api/reviews/evidence").json()])

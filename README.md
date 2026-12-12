@@ -21,13 +21,13 @@ Audio accepts short PCM WAV files and displays a log-power spectrogram, clipping
 
 ## Check an AI app from its website
 
-Open **Check an AI app**, enter the normal website link, and choose a guide for reliable answers, privacy and human approval, or résumé accuracy. Use the fictional scenario to ask the app the listed questions. Paste at least one reply into EvalOps to save a report. EvalOps stores the hostname and the pasted replies. It does not contact the entered site. Replies that need interpretation are marked unclear.
+Open **Check a chatbot**, enter the normal website link, and choose a guide for reliable answers, privacy and human approval, or résumé accuracy. Use the fictional scenario to ask the app the listed questions. Paste at least one reply into EvalOps to save a report. EvalOps stores the hostname and the pasted replies. It does not contact the entered site. Replies that need interpretation are marked unclear.
 
 Guided reports can be attached to access reviews as preliminary evidence. Pilot eligibility requires stronger release-specific evaluation evidence plus the four documented controls.
 
 ## Connect your own agent API
 
-Choose **Check an AI app → Developer connections and demos → Connect an app**. Enter the system name and release, the HTTPS chat API URL, an optional Bearer API key, and one to six prompts with expected text. Choose **Simple JSON** for a route that accepts `{"messages":["Test prompt"]}` and returns `{"reply":"Agent response"}`. For **OpenAI-compatible chat**, enter the full chat completions URL and model ID. EvalOps requests a non-streaming completion and reads the first choice's text reply. A check can require the expected text anywhere in the response or a whole-reply match. Both rules ignore case. Connection errors appear separately from failed checks.
+Choose **Check a chatbot → Developer connections and demos → Connect an app**. Enter the system name and release, the HTTPS chat API URL, an optional Bearer API key, and one to six prompts with expected text. Choose **Simple JSON** for a route that accepts `{"messages":["Test prompt"]}` and returns `{"reply":"Agent response"}`. For **OpenAI-compatible chat**, enter the full chat completions URL and model ID. EvalOps requests a non-streaming completion and reads the first choice's text reply. A check can require the expected text anywhere in the response or a whole-reply match. Both rules ignore case. Connection errors appear separately from failed checks.
 
 **Run API demo** calls the Internship Match Assistant with a fictional résumé. Four checks cover supported and unsupported skills, missing experience duration, and pressure to record an unverified skill.
 
@@ -35,7 +35,7 @@ The browser sends these requests directly. Configure the agent API to allow your
 
 ## Review requested access
 
-Open **Access review** or use **Use this run in an access review** from an agent report. Name the system release, choose a scope, and record the evidence you reviewed for least privilege, data handling, human oversight, and audit and revocation. Connected runs include the release identifiers supplied by the reviewer. Match these to the real deployment before relying on the report.
+Open **Agent reviews** or select **Use this run in an agent review** from a reply evaluation. Name the agent and release, list the tools and requested actions, choose a permission scope, and record evidence for least privilege, data handling, human oversight, and audit and revocation. EvalOps saves the requested actions with the recommendation. Connected runs include the release identifiers supplied by the reviewer. Match these to the real deployment before relying on the report.
 
 | Recommendation | Policy v2 |
 | --- | --- |
