@@ -134,6 +134,11 @@ app = FastAPI(title="EvalOps", lifespan=lifespan, docs_url=None, redoc_url=None,
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
 
+@app.get("/healthz")
+def health():
+    return {"status": "ok"}
+
+
 @app.middleware("http")
 async def browser_headers(request: Request, call_next):
     if request.method not in {"GET", "HEAD", "OPTIONS"} and request.headers.get("origin") != ORIGIN:

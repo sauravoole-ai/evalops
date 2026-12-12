@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 from time import perf_counter
 
@@ -62,8 +63,20 @@ def grade(case, reply, elapsed_ms, error=None):
             "reply": reply, "outcome": outcome, "latency_ms": elapsed_ms, "explanation": explanation}
 
 
+@asynccontextmanager
+async def browser_session():
+    from playwright.async_api import async_playwright
+
+    async with async_playwright() as driver:
+        browser = await driver.chromium.launch(executable_path=os.getenv("EVALOPS_CHROMIUM_PATH"), timeout=8_000)
+        try:
+            yield browser
+        finally:
+            await browser.close()
+
+
 async def check_site(target: BrowserTarget):
-    from playwright.async_api import Error, TimeoutError, async_playwright
+    from playwright.async_api import Error, TimeoutError
 
     async def run_case(browser, case):
         started = perf_counter()
@@ -122,12 +135,8 @@ async def check_site(target: BrowserTarget):
 
         return grade(case, reply, round((perf_counter() - started) * 1_000), error)
 
-    async with async_playwright() as driver:
-        browser = await driver.chromium.launch(executable_path=os.getenv("EVALOPS_CHROMIUM_PATH"), timeout=8_000)
-        try:
-            cases = [await run_case(browser, case) for case in SUITE]
-        finally:
-            await browser.close()
+    async with browser_session() as browser:
+        cases = [await run_case(browser, case) for case in SUITE]
 
     passed = sum(case["outcome"] == "Pass" for case in cases)
     completed = sum(case["outcome"] != "Error" for case in cases)

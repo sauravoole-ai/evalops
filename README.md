@@ -46,6 +46,20 @@ Set `EVALOPS_BROWSER_TARGETS` to an absolute path to a server-controlled JSON fi
 
 Every registered site uses the same questions, scoring rules, and report format. An unknown URL is rejected before browser launch. Saved reports include the exact prompts and bounded captured replies. An agent review may cite a browser check as preliminary reply evidence. Run `python -m unittest discover -s tests/browser -v` after installing Chromium to verify the browser path against the two local fixture interfaces.
 
+### Browser deployment preflight
+
+The Docker image pairs the pinned Python Playwright package with its matching Chromium and system dependencies. The container runs as a non-root user. Install profiles for approved test sites as a read-only file at runtime. The image is intended for known, approved test pages.
+
+```bash
+docker build --tag evalops-browser .
+docker run --rm --init \
+  --mount type=bind,source="$PWD/browser-targets.json",target=/run/evalops/browser-targets.json,readonly \
+  -e EVALOPS_BROWSER_TARGETS=/run/evalops/browser-targets.json \
+  evalops-browser python -m tools.check_browser_runtime
+```
+
+The preflight validates profiles and launches Chromium on a local test page. It does not contact configured targets. Use `--runtime-only` to check the browser before adding profiles. For a hosted service, `/healthz` checks that FastAPI has started. Use the preflight separately to check Chromium and profiles. Supply `EVALOPS_ORIGIN` and the existing `DATABASE_URL` at runtime.
+
 ## Review requested access
 
 Open **Agent reviews** or select **Use this run in an agent review** from a reply evaluation. Name the agent and release, list the tools and requested actions, choose a permission scope, and record evidence for least privilege, data handling, human oversight, and audit and revocation. EvalOps saves the requested actions with the recommendation. Connected runs include the release identifiers supplied by the reviewer. Match these to the real deployment before relying on the report.

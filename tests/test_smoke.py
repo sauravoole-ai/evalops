@@ -51,6 +51,7 @@ class WorkspaceTest(unittest.TestCase):
                 app.MODEL = Path(directory) / "missing-model.json"
                 with TestClient(app.app, base_url=app.ORIGIN, headers={"Origin": app.ORIGIN}) as client:
                     self.assertEqual(client.get("/").status_code, 200)
+                    self.assertEqual(client.get("/healthz").json(), {"status": "ok"})
                     self.assertEqual(client.get("/api/runs").status_code, 401)
                     self.assertEqual(client.post("/api/signup", headers={"Origin": "https://different.example"},
                                                  json={}).status_code, 403)

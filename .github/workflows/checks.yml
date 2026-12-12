@@ -20,13 +20,19 @@ jobs:
       - run: node --check static/app.js
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          cache: pip
-      - run: python -m pip install -r requirements-browser.txt
-      - run: python -m playwright install --with-deps chromium
-      - run: python -m unittest discover -s tests/browser -v
+      - run: docker build --tag evalops-browser-ci .
+      - run: docker run --rm --init evalops-browser-ci python -m tools.check_browser_runtime --runtime-only
+      - name: Verify browser checks inside the deployment image
+        run: |
+          docker run --rm --init --mount "type=bind,source=$PWD/tests,target=/app/tests,readonly" \
+            evalops-browser-ci python -m unittest discover -s tests/browser -v
+      - name: Verify HTTP startup
+        run: |
+          docker run --rm --detach --init --name evalops-health-ci \
+            --publish 127.0.0.1:18080:10000 evalops-browser-ci
+          trap 'docker stop evalops-health-ci >/dev/null 2>&1 || true' EXIT
+          curl --fail --silent --show-error --retry 12 --retry-connrefused --retry-delay 1 \
+            http://127.0.0.1:18080/healthz

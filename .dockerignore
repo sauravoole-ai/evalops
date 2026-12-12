@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!requirements.txt
+!requirements-browser.txt
+!app.py
+!access_review.py
+!browser_checks.py
+!imaging.py
+!media.py
+!reliability.py
+!static/
+!static/**
+!models/
+!models/tiny-genimage-baseline.json
+!tools/
+!tools/check_browser_runtime.py
