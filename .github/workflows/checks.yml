@@ -31,8 +31,11 @@ jobs:
             evalops-browser-ci python -m unittest discover -s tests/browser -v
       - name: Verify HTTP startup
         run: |
-          docker run --rm --detach --init --name evalops-health-ci \
+          docker run --detach --init --name evalops-health-ci \
             --publish 127.0.0.1:18080:10000 evalops-browser-ci
-          trap 'docker stop evalops-health-ci >/dev/null 2>&1 || true' EXIT
-          curl --fail --silent --show-error --retry 12 --retry-connrefused --retry-delay 1 \
-            http://127.0.0.1:18080/healthz
+          trap 'docker rm -f evalops-health-ci >/dev/null 2>&1 || true' EXIT
+          if ! curl --fail --silent --show-error --max-time 3 --retry 12 --retry-all-errors --retry-delay 1 \
+            http://127.0.0.1:18080/healthz; then
+            docker logs evalops-health-ci
+            exit 1
+          fi
