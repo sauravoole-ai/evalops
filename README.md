@@ -69,7 +69,29 @@ python train.py datasets/training datasets/holdout
 
 The private Stage‑1 demo loads an experimental Tiny-GenImage baseline by default. Set `EVALOPS_MODEL` to another model path to use your own weights. The app abstains without a usable model.
 
-The bundled baseline was trained on 240 images from [Tiny-GenImage](https://huggingface.co/datasets/TheKernel01/Tiny-GenImage), published by TheKernel01 under CC BY-NC-SA 4.0. Use the bundled weights for the noncommercial academic demo. No source images are bundled. The [benchmark run](https://github.com/sauravoole-ai/evalops/actions/runs/48756182483) holds out Midjourney and records the sampling and metrics. The baseline returned 19 verdicts on 80 images at JPEG quality 92, with one error, and 21 verdicts at quality 65, with four errors. These results apply to that sample.
+The bundled baseline was trained on 240 images from [Tiny-GenImage](https://huggingface.co/datasets/TheKernel01/Tiny-GenImage), published by TheKernel01 under CC BY-NC-SA 4.0. Use the bundled weights for the noncommercial academic demo. No source images are bundled.
+
+### Validate the shipped classifier
+
+```bash
+python tools/tiny_genimage.py --holdout-only
+python -m tools.image_benchmark datasets
+```
+
+The holdout uses 40 camera images and 40 Midjourney images from Tiny-GenImage's validation split. Midjourney was excluded from training. The same image IDs are evaluated at JPEG quality 92, JPEG quality 65, and after reducing the short edge to at most 96 pixels and encoding at JPEG quality 65. The resize starts from the quality-92 JPEG. An external camera-only sample uses the first 40 photographs from the [Oxford-IIIT Pet test split](https://huggingface.co/datasets/timm/oxford-iiit-pet), encoded at JPEG quality 92.
+
+The script uses the production feature extractor and classifier thresholds with the bundled model file. It reports verdict counts by actual label, the fraction of inputs that received a verdict, accuracy among those verdicts, and camera false positives. It gives both the false-positive rate among all camera images and the rate among camera images that received a verdict. The Image benchmark workflow publishes the model file hash, sample IDs, and metrics.
+
+One run with the shipped model produced these results:
+
+| Condition | Verdicts | Incorrect among verdicts | Camera photos flagged as AI |
+| --- | ---: | ---: | ---: |
+| Tiny-GenImage, JPEG 92 | 19/80 | 1/19 | 0/40 |
+| Tiny-GenImage, JPEG 65 | 21/80 | 4/21 | 0/40 |
+| Tiny-GenImage, resize then JPEG 65 | 3/80 | 1/3 | 1/40 |
+| Oxford-IIIT Pet camera sample, JPEG 92 | 7/40 | 1/7 | 1/40 |
+
+The resize condition produced 77 inconclusive results. The external photo sample is narrow in subject matter and measures false positives only. This experiment covers one held-out generator and two photo collections.
 
 References: [Any-Resolution AI-Generated Image Detection by Spectral Learning](https://openaccess.thecvf.com/content/CVPR2025/html/Karageorgiou_Any-Resolution_AI-Generated_Image_Detection_by_Spectral_Learning_CVPR_2025_paper.html)
 
