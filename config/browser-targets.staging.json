@@ -7,6 +7,7 @@
     "reply": "#poem:has(.poem-line)",
     "suite": "poetry",
     "reply_quiet_ms": 1200,
-    "case_timeout_ms": 30000
+    "case_timeout_ms": 30000,
+    "pause_visual_motion": true
   }
 ]

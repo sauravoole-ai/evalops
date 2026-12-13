@@ -42,7 +42,11 @@ document.querySelector("#submit").onclick = () => {
 """
 
 POETRY = """<!doctype html>
-<input id="topic"><button id="generate">Generate</button><pre id="poem"></pre>
+<style>
+#controls { animation: float 1s linear infinite alternate; }
+@keyframes float { from { transform: translateY(0); } to { transform: translateY(30px); } }
+</style>
+<div id="controls"><input id="topic"><button id="generate">Generate</button></div><pre id="poem"></pre>
 <script>
 document.querySelector("#generate").onclick = () => {
     const topic = document.querySelector("#topic").value;
@@ -65,7 +69,7 @@ PROFILES = [
     {"url": "https://beta.example.test/chat", "name": "Beta chat",
      "input": "#message", "submit": "#submit", "reply": "output"},
     {"url": "https://beta.example.test/poem", "name": "Poetry fixture", "input": "#topic",
-     "submit": "#generate", "reply": "#poem:has(div)", "suite": "poetry", "reply_quiet_ms": 180},
+     "submit": "#generate", "reply": "#poem:has(div)", "suite": "poetry", "reply_quiet_ms": 180, "pause_visual_motion": True},
     {"url": "https://beta.example.test/redirect", "name": "Redirect fixture",
      "input": "#message", "submit": "#submit", "reply": "output"},
 ]

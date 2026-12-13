@@ -30,7 +30,7 @@ python -m pip install -r requirements-browser.txt
 python -m playwright install --with-deps chromium
 ```
 
-Set `EVALOPS_BROWSER_TARGETS` to an absolute path to a server-controlled JSON file. Each profile contains the final public HTTPS page URL, a display name, and selectors for the chat input, submit control, and **completed** reply elements. Set `reply_quiet_ms` for a reply that appears in parts and `case_timeout_ms` for a slower site. The staging profile selects the `poetry` suite, which checks line count and one topic word per reply. Register only sites authorized for automated testing. Profiles use ordinary first-party HTTPS resources with no login, external dependencies, redirects, downloads, or WebSockets. Deploy with one evaluation process to enforce the in-process concurrency limit.
+Set `EVALOPS_BROWSER_TARGETS` to an absolute path to a server-controlled JSON file. Each profile contains the final public HTTPS page URL, a display name, and selectors for the chat input, submit control, and **completed** reply elements. Set `reply_quiet_ms` for a reply that appears in parts and `case_timeout_ms` for a slower site. Set `pause_visual_motion` when continuously moving controls prevent reliable clicks. The staging profile selects the `poetry` suite, which checks line count and one topic word per reply. Register only sites authorized for automated testing. Profiles use ordinary first-party HTTPS resources with no login, external dependencies, redirects, downloads, or WebSockets. Deploy with one evaluation process to enforce the in-process concurrency limit.
 
 ```json
 [

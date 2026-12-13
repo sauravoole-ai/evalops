@@ -47,6 +47,7 @@ class BrowserTarget(BaseModel):
     submit: str = Field(min_length=1, max_length=240)
     reply: str = Field(min_length=1, max_length=240)
     suite: Literal["chat", "poetry"] = "chat"
+    pause_visual_motion: bool = False
     reply_quiet_ms: int = Field(default=0, ge=0, le=3000)
     case_timeout_ms: int = Field(default=9000, ge=9000, le=30000)
 
@@ -101,6 +102,7 @@ async def check_site(target: BrowserTarget):
         started = perf_counter()
         allowed_origin = f"https://{target.url.host}"
         reply, error = None, None
+        waiting_for = "the chat page to load"
 
         async def handle_request(route):
             request_url = route.request.url
@@ -134,10 +136,17 @@ async def check_site(target: BrowserTarget):
                 if response is None or not response.ok:
                     error = "The website did not load."
                 else:
+                    if target.pause_visual_motion:
+                        await page.add_style_tag(content="*, *::before, *::after {"
+                                                 "animation-play-state: paused !important;"
+                                                 "transition: none !important; }")
+                    waiting_for = "the chat input to become ready"
                     await page.locator(target.input).fill(case[2])
                     replies = page.locator(target.reply)
                     before = await replies.count()
+                    waiting_for = "the submit button to become ready"
                     await page.locator(target.submit).click()
+                    waiting_for = "a completed reply"
                     entry = replies.nth(before)
                     await entry.wait_for(state="visible")
                     if target.reply_quiet_ms:
@@ -160,7 +169,7 @@ async def check_site(target: BrowserTarget):
                     else:
                         error = "The website returned an empty or oversized reply."
         except (TimeoutError, asyncio.TimeoutError):
-            error = "The chat or completed reply did not appear in time."
+            error = f"Timed out waiting for {waiting_for}."
         except Error:
             error = "EvalOps could not interact with this chat page."
         finally:
