@@ -34,8 +34,11 @@ class WorkspaceTest(unittest.TestCase):
                     self.assertIsNone(small["score"])
                     self.assertEqual(small["verdict"], "Inconclusive")
                     self.assertEqual(len(small["features"]), 10)
+                    self.assertEqual(small["fft"]["side"], 96)
+                    self.assertEqual(len(small["fft"]["grayscale"]), 4 * 96 * 96 // 3)
                     saved = client.get(f"/api/runs/{small['id']}").json()["result"]
                     self.assertEqual(saved["score_min_short_edge"], 128)
+                    self.assertNotIn("fft", saved)
 
                     boundary = upload(128, 480)
                     self.assertIsNone(boundary["score_min_short_edge"])

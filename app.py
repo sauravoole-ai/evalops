@@ -21,7 +21,7 @@ import psycopg
 
 from access_review import AccessReview, CONTROLS, recommend
 from guided_checks import GUIDES, assess, public_guides
-from imaging import analyze_with_dimensions, classify
+from imaging import analyze_with_fft, classify
 from media import inspect_audio, inspect_video_frames
 from reliability import evaluate
 
@@ -433,7 +433,7 @@ async def run_image(request: Request, user=Depends(current_user)):
             raise HTTPException(413, "Each image must be under 8 MB.")
         data.extend(chunk)
     try:
-        features, marker, (width, height) = await run_in_threadpool(analyze_with_dimensions, bytes(data))
+        features, marker, (width, height), fft = await run_in_threadpool(analyze_with_fft, bytes(data))
     except (ValueError, OSError, SyntaxError, Image.DecompressionBombError) as error:
         detail = str(error) if type(error) is ValueError and str(error).startswith("Images") else "Upload a supported still JPEG, PNG or WebP."
         raise HTTPException(422, detail)
@@ -451,7 +451,8 @@ async def run_image(request: Request, user=Depends(current_user)):
               "width": width, "height": height, "score_min_short_edge": minimum_edge,
               "sha256": hashlib.sha256(data).hexdigest(),
               "score": None if score is None else round(score * 100, 1), "verdict": verdict}
-    return await run_in_threadpool(save_run, user["id"], "image", filename, result)
+    saved = await run_in_threadpool(save_run, user["id"], "image", filename, result)
+    return {**saved, "fft": fft}
 
 
 @app.post("/api/audio")
