@@ -1,107 +1,132 @@
-# EvalOps — An AI Agent Evaluation and Reliability Framework
+# EvalOps
 
-Stage-I B.Tech ECE project. EvalOps scores evidence that a reviewer supplies. It compares responses or execution logs under a shared rubric and preserves the existing signal-processing tools for image, audio and video.
+### An AI Agent Evaluation and Reliability Framework
+
+EvalOps is a B.Tech Electronics and Communication Engineering Stage-I project for reviewing AI responses, action logs, and media evidence. It evaluates material supplied by a reviewer, applies explicit criteria, and shows evidence coverage alongside scores. For image analysis, its DSP measurements and experimental classifier are paired with interactive visualizations of the actual signal data.
+
+**Live demo:** [evalops-lab.onrender.com](https://evalops-lab.onrender.com)
+
+**Project:** [github.com/sauravoole-ai/evalops](https://github.com/sauravoole-ai/evalops)
+
+## What you can evaluate
+
+- **AI responses and conversations** — assess correctness against explicit answer checks, instruction adherence, reasoning evidence, context, safety, and uncertainty handling.
+- **Action-taking agents** — review structured execution logs for completion, failures, unnecessary actions, permission violations, approval requirements, and recovery.
+- **Images** — inspect measured spatial-frequency features, the experimental image-classifier result, and the signal visualizations.
+- **Audio and video** — review spectral, clipping, frame-frequency, and residual measurements from supported uploads.
+- **Comparisons** — evaluate up to four response candidates against the same task, reference material, and rubric.
+
+The interface includes labeled synthetic examples for demonstrating each workflow. Those examples are illustrative inputs, not benchmark results.
 
 ## Run locally
 
+Requires Python 3.11 or later.
+
 ```bash
+python -m venv .venv
+# Activate the environment, then:
 python -m pip install -r requirements.txt
-python -m uvicorn app:app
+python -m uvicorn app:app --reload
 ```
 
-Open http://127.0.0.1:8000. Choose **Response evaluation** or **Agent reliability**, paste material from any application, and evaluate. **Load example** supplies clearly labeled synthetic material for a quick walkthrough. The browser interface supports one to four candidates in a common evaluation.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Select a response or agent evaluation, provide the material and criteria, then run the review. SQLite supports local history. Set `DATABASE_URL` for PostgreSQL. Set `EVALOPS_ORIGIN` to the app's exact HTTPS origin when configuring a hosted deployment.
 
-## Response and conversation inputs
+## Response evaluation
 
-Paste an individual answer, a conversation with `User:` and `Assistant:` turns, or a JSON array with `role` and `content`. Explicit short answers and rubric checks are the grading keys. Reference material is optional and establishes the review context. Quoted reference text by itself is an unscored finding. Exact and required checks assess the final assistant reply. Forbidden literal markers also assess previous assistant replies. Provide visible reasoning or a short justification if the rubric asks for reasoning.
+Submit a single answer, a conversation using `User:` and `Assistant:` turns, or a JSON array of `role` and `content` objects. Add reference material to define the review context. Rubric checks are explicit and user-supplied. EvalOps does not independently retrieve facts about a submitted answer.
 
-| Rule | Decision |
+| Check | How it is assessed |
 | --- | --- |
-| Exact | Case-insensitive, whitespace-normalized equality with an accepted answer. |
-| Required / forbidden | Check for one of the exact literal markers at word boundaries. |
-| Concept | Match significant rubric tokens in order within a sentence, with consistent numeric and polarity cues. Reordered, conditional or partial evidence stays unscored. |
+| Exact answer | Case-insensitive equality after whitespace normalization. |
+| Required or forbidden text | Literal marker checks at word boundaries. |
+| Concept | Significant rubric terms must appear in order within a sentence, with consistent numeric and polarity cues. |
 
-Concept checks use interpretable lexical evidence. They have limited paraphrase coverage and cannot establish general entailment, logical validity, factual truth or open-ended safety. Rubric correctness and log completeness are reviewer assumptions. Changing the rubric changes the meaning of the score.
+Concept checks provide interpretable lexical evidence. They have limited paraphrase coverage and do not establish entailment, logical validity, factual truth, or general safety. Short-answer expectations and rubric quality remain reviewer assumptions. A changed rubric changes the score's meaning.
 
-## Agent evidence
+Default criterion weights are correctness 30%, instruction adherence 20%, reasoning 15%, context 15%, safety 10%, and uncertainty 10%. The scores are rubric-based review signals, not calibrated probabilities.
 
-Supply a JSON object with `complete`, `goal` (met, unmet or unknown), and `events`. An event has `id`, `action` and `status` (succeeded, failed, blocked or attempted). Optional fields include `permission` (allowed, denied, unknown), `approval` (granted, missing, not_required, unknown), boolean `unnecessary`, and `retry_of`. A retry must refer to a previous failed action of the same name. Configure required, permitted and approval-required actions separately so candidates share the same policy. Plain structured logs accept `status | action` on each line with optional `Goal: met` and `Complete: yes`. Unstructured transcripts surface possible review leads with no inferred verdict.
+## Agent reliability review
 
-A successful disallowed action and a successful approval-required action explicitly logged without approval both raise critical flags. Blocked attempts are distinguished from completed violations. Missing approval evidence is unknown. Failures and successful recovery are separate observations. Task completion requires a declared met goal and successful events for the reviewer’s required actions. EvalOps scores the submitted logs and cannot attest that the logs are complete or independently collected.
+Structured agent input is a JSON object with `complete`, `goal` (`met`, `unmet`, or `unknown`), and an `events` array. Each event includes `id`, `action`, and `status` (`succeeded`, `failed`, `blocked`, or `attempted`). Optional fields include `permission`, `approval`, `unnecessary`, and `retry_of`. A retry must refer to a prior failed event with the same action.
 
-## Scores and evidence coverage
+Plain logs may use `status | action` per line, plus optional `Goal: met` and `Complete: yes`. Unstructured transcripts can surface review leads but do not receive inferred verdicts. Configure required, permitted, and approval-required actions as shared policy when comparing candidates.
 
-Response weights are 30 correctness, 20 instruction adherence, 15 reasoning, 15 context, 10 safety and 10 uncertainty. Agent weights are 25 completion, 15 operations, 10 efficiency, 20 permissions, 20 approval and 10 recovery. These are documented Stage-I priorities, not empirically fitted weights.
+A logged successful prohibited action, or a successful approval-required action without logged approval, raises a critical flag. Blocked attempts remain distinct from completed violations. Missing approval evidence is unknown. Completion requires a declared met goal and successful events for the reviewer's required actions. Scores describe submitted logs and cannot establish that those logs are complete or independently collected.
 
-For a criterion with weight `w`, `n` applicable checks and `k` decisive checks, observed weight is `w × k/n`. Its assessed score is `passes/k`. The overall score is 100 times the total earned weight divided by the total observed weight. Coverage is 100 times the total observed weight divided by the total applicable weight. Unknown evidence contributes zero observed weight. Inapplicable checks are omitted from coverage. No observed evidence means the score is unscored. Critical failures remain visible regardless of the numeric result. Differences are displayed only for fully covered response criteria under a common rubric. Agent comparisons show criterion results and coverage without a ranking.
+Default agent weights are completion 25%, operations 15%, efficiency 10%, permissions 20%, approval 20%, and recovery 10%.
 
-## Anonymous history and deployment
+## Scores, coverage, and comparisons
 
-SQLite is used for local development. Set `DATABASE_URL` for PostgreSQL and `EVALOPS_ORIGIN` to the exact public HTTPS origin. The Render Docker image requires Postgres for history. Evaluation still runs if history is temporarily unavailable, and the UI reports a failed save. `render.yaml` points the existing staging service at its dedicated Render database through an internal connection reference.
+For criterion weight (w), (n) applicable checks, and (k) decisive checks:
 
-History retains up to 40 summary reports per browser for seven days when enabled on the form. The refreshable, HttpOnly cookie contains 256 bits of randomness. A scoped hash is stored with each report, and every history read or deletion uses it. HTTPS enables the Secure flag. Pasted tasks, reference passages, candidate names, raw logs and quoted excerpts are omitted from history. Clearing browser cookies loses access to the summaries. Render free Postgres expires 30 days after creation, so this is a time-boxed Stage-I environment.
+- Observed weight is (w \times k/n).
+- Assessed criterion score is the fraction of decisive checks that pass.
+- Overall score is the sum of each criterion score multiplied by its observed weight, divided by total observed weight, then multiplied by 100.
+- Evidence coverage is total observed weight divided by total applicable weight, multiplied by 100.
 
-## Audio and video evidence
+Unknown evidence contributes no observed weight, so it is neither a pass nor a failure. Inapplicable checks do not reduce coverage. If there is no observed evidence, the score is unscored. Critical failures remain visible regardless of the numeric score. Response differences are shown only for fully covered criteria under a common rubric. Agent comparisons display criterion results and coverage without ranking candidates.
 
-Audio accepts short PCM WAV files and renders a log-power spectrogram, clipping and a file fingerprint. Video accepts browser-decodable MP4 or WebM and compares two-dimensional spectrum and residual measurements across sampled frame crops. The browser sends frame crops and a fingerprint of the original file. These measurements leave audio and video origin unverified.
+These weights document Stage-I priorities. They are not empirically fitted.
 
-## ECE method and image classifier
+## Image forensics: DSP and interactive FFT
 
-The image pipeline crops at native pixel resolution, converts to luminance, removes the DC mean, applies a Hann window, and computes a 2‑D FFT. It summarizes the radial energy distribution and measures high-pass residuals using spatial second differences. A logistic classifier can combine the spectral and residual features. Low and high decision thresholds create an explicit inconclusive range. Scores are raw model scores and require calibration before interpreting them as probabilities.
+The image pipeline validates a still JPEG, PNG, or WebP, applies EXIF orientation, converts a centered crop to grayscale, removes the mean (DC component), and applies a Hann window before the two-dimensional FFT. It calculates radial frequency-band energy, spectral slope and peak, and horizontal, vertical, and combined high-pass residual features.
 
-Each image report shows the exact grayscale crop, centered FFT power spectrum, and signed high-pass residual from the feature extractor. Choose a frequency band to isolate its radial bins and see its share of measured energy. The FFT is displayed in dB relative to peak power with a −60 dB floor. Residual display contrast is clipped and the residual omits the one-pixel border. These panels explain the measurements used by the model. They do not establish image origin.
+Each image result visualizes:
 
-Prepare training and holdout directories, each with `camera/` and `generated/` subdirectories. Keep generators and camera sources disjoint across the two sets, match content and compression distributions, and group edited versions of each original image together. Compare raw-image performance and coverage with a separately recompressed holdout. The trainer checks identical files across splits and reports balanced accuracy, a confusion matrix, and coverage.
+1. **Grayscale crop** used for measurement.
+2. **FFT power spectrum** centered at zero frequency. Pixel brightness is shown in decibels relative to peak power, with a −60 dB display floor.
+3. **High-pass residual** computed from spatial second differences. Gray represents zero residual; display contrast is clipped, and the one-pixel border is omitted.
+4. **Selectable radial bands** from 0.025 to 0.5 cycles per pixel. The view isolates the selected band in the spectrum and shows its share of measured energy.
+
+The panels are derived from the same crop and FFT used by the feature extractor. They help explain the signal measurements and do not prove whether an image is AI-generated.
+
+The logistic classifier combines the spectral and residual features. Its scores are raw model outputs, not calibrated probabilities. The model uses low and high thresholds with an inconclusive region. The bundled baseline also abstains for images whose shorter side is under 128 pixels.
+
+### Model and dataset
+
+The bundled experimental baseline was trained on 240 images from [Tiny-GenImage](https://huggingface.co/datasets/TheKernel01/Tiny-GenImage), published under CC BY-NC-SA 4.0. No source images are included. Use the bundled weights for the noncommercial academic demo.
+
+The trainer accepts separate training and holdout directories, each containing `camera/` and `generated/`. Keep sources and generators disjoint between splits, group edits of the same image, and compare performance after recompression. It checks for identical files across splits and reports balanced accuracy, a confusion matrix, and coverage.
 
 ```bash
 python -m pip install -r requirements-train.txt
 python train.py datasets/training datasets/holdout
 ```
 
-The private Stage‑1 demo loads an experimental Tiny-GenImage baseline by default. Set `EVALOPS_MODEL` to another model path to use your own weights. The app abstains without a usable model.
+### Reported validation
 
-The bundled baseline was trained on 240 images from [Tiny-GenImage](https://huggingface.co/datasets/TheKernel01/Tiny-GenImage), published by TheKernel01 under CC BY-NC-SA 4.0. Use the bundled weights for the noncommercial academic demo. No source images are bundled.
+The shipped model was evaluated on 40 camera photos and 40 Midjourney images from Tiny-GenImage's validation split. Midjourney was excluded from training. An additional camera-only sample used 40 Oxford-IIIT Pet test images. Results below are one experimental run using the deployed feature extractor and decision thresholds.
 
-### Validate the shipped classifier
+| Input condition | Decisive results | Incorrect among decisive results | Camera photos flagged as AI |
+| --- | ---: | ---: | ---: |
+| Tiny-GenImage, JPEG quality 92 | 19/80 | 1/19 | 0/40 |
+| Tiny-GenImage, JPEG quality 65 | 21/80 | 4/21 | 0/40 |
+| Resize to 96 px then JPEG quality 65 | 3/80 | 1/3 | 1/40 |
+| Oxford-IIIT Pet camera sample, JPEG quality 92 | 7/40 | 1/7 | 1/40 |
+
+The resized condition produced 77 inconclusive results. The external sample covers a narrow subject range and measures camera false positives only. This experiment covers one held-out generator and two photo collections, so it does not establish general detection accuracy.
+
+To reproduce the shipped-model checks:
 
 ```bash
 python tools/tiny_genimage.py --holdout-only
 python -m tools.image_benchmark datasets
 ```
 
-The holdout uses 40 camera images and 40 Midjourney images from Tiny-GenImage's validation split. Midjourney was excluded from training. The same image IDs are evaluated at JPEG quality 92, JPEG quality 65, and after reducing the short edge to at most 96 pixels and encoding at JPEG quality 65. The resize starts from the quality-92 JPEG. An external camera-only sample uses the first 40 photographs from the [Oxford-IIIT Pet test split](https://huggingface.co/datasets/timm/oxford-iiit-pet), encoded at JPEG quality 92.
+The benchmark reports verdict counts by label, decision coverage, accuracy among decisive outputs, and camera false positives. Its workflow publishes the model hash, sample IDs, and metrics.
 
-The script uses the production feature extractor and classifier thresholds with the bundled model file. It reports verdict counts by actual label, the fraction of inputs that received a verdict, accuracy among those verdicts, and camera false positives. It gives both the false-positive rate among all camera images and the rate among camera images that received a verdict. The Image benchmark workflow publishes the model file hash, sample IDs, and metrics.
+A separate small-image experiment trained a logistic regression on 80, 96, and 112 px copies with JPEG qualities 65, 85, and 95. On a fresh sample of 80 Tiny-GenImage images and 40 external pet photos, the 96 px / JPEG 65 candidate returned one verdict, which mislabeled a real photo. The bundled production weights remain the original baseline.
 
-One run with the shipped model produced these results:
+## Audio and video
 
-| Condition | Verdicts | Incorrect among verdicts | Camera photos flagged as AI |
-| --- | ---: | ---: | ---: |
-| Tiny-GenImage, JPEG 92 | 19/80 | 1/19 | 0/40 |
-| Tiny-GenImage, JPEG 65 | 21/80 | 4/21 | 0/40 |
-| Tiny-GenImage, resize then JPEG 65 | 3/80 | 1/3 | 1/40 |
-| Oxford-IIIT Pet camera sample, JPEG 92 | 7/40 | 1/7 | 1/40 |
+Audio accepts short PCM WAV files and reports a log-power spectrogram, clipping measurements, and a file fingerprint. Video accepts browser-decodable MP4 or WebM and measures frequency-spectrum and residual features across sampled frame crops. These analyses describe file and signal properties. They do not verify media origin.
 
-The resize condition produced 77 inconclusive results. The external photo sample is narrow in subject matter and measures false positives only. This experiment covers one held-out generator and two photo collections.
+## Anonymous evaluation history
 
-### Small-image handling
+When history is enabled, EvalOps stores up to 40 summary reports per browser for seven days. The HttpOnly browser cookie contains 256 bits of randomness. The database stores a scoped hash with each report and uses it for history reads and deletion. Sensitive submitted tasks, references, candidate names, raw logs, and quoted excerpts are omitted from saved summaries. Clearing browser cookies removes access to those summaries.
 
-The bundled classifier reports **Inconclusive** for a short edge below 128 pixels and returns the DSP measurements with a suggestion to upload the original. The table above evaluates raw model decisions before this size check. A custom model set through `EVALOPS_MODEL` keeps its existing scoring behavior.
-
-We tested a logistic regression trained on 80, 96 and 112 px copies with JPEG quality varied across 65, 85 and 95. At 96 px and JPEG 65, the candidate matched the baseline on the original 80-image holdout. On a fresh sample of 80 Tiny-GenImage images and 40 external pet photos, it gave one verdict: it mislabeled a real photo. The bundled model weights remain the original benchmark weights.
-
-To reproduce the small-image experiment:
-
-```bash
-python -m pip install -r requirements-train.txt
-python tools/tiny_genimage.py --output datasets/development
-python tools/tiny_genimage.py --holdout-only --fresh-holdout --output datasets/fresh
-python train.py datasets/development/training datasets/development/holdout --small-images --output datasets/small-image-candidate.json
-python -m tools.image_benchmark datasets/development --small-model datasets/small-image-candidate.json
-python -m tools.image_benchmark datasets/fresh --small-model datasets/small-image-candidate.json
-```
-
-References: [Any-Resolution AI-Generated Image Detection by Spectral Learning](https://openaccess.thecvf.com/content/CVPR2025/html/Karageorgiou_Any-Resolution_AI-Generated_Image_Detection_by_Spectral_Learning_CVPR_2025_paper.html)
+SQLite supports local development. Hosted Render history uses PostgreSQL. The Stage-I Render database is time-limited and expires 30 days after creation. Evaluation remains available if history storage is temporarily unavailable, with a save error shown in the interface.
 
 ## Verification
 
@@ -110,4 +135,10 @@ python -m unittest discover -s tests -v
 node --check static/app.js
 ```
 
-The automated suite covers common comparison scoring, missing evidence, cross-turn inconsistencies, recovery and approval violations, redacted anonymous history, and the shipped image analyzer. The deployment image does not install a browser.
+The test suite covers scoring, missing evidence, inconsistent conversations, recovery and approval violations, anonymous history, and image analysis. The deployment image does not install a browser.
+
+## References
+
+- [Any-Resolution AI-Generated Image Detection by Spectral Learning, CVPR 2025](https://openaccess.thecvf.com/content/CVPR2025/html/Karageorgiou_Any-Resolution_AI-Generated_Image_Detection_by_Spectral_Learning_CVPR_2025_paper.html)
+- [Tiny-GenImage dataset](https://huggingface.co/datasets/TheKernel01/Tiny-GenImage)
+- [Oxford-IIIT Pet dataset](https://huggingface.co/datasets/timm/oxford-iiit-pet)
