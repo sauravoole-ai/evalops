@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent
 BASELINE_MODEL = ROOT / "models" / "tiny-genimage-baseline.json"
 MODEL = Path(os.getenv("EVALOPS_MODEL", BASELINE_MODEL)).resolve()
 BASELINE_MIN_SHORT_EDGE = 128
-ORIGIN = os.getenv("EVALOPS_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
+ORIGIN = (os.getenv("EVALOPS_ORIGIN") or os.getenv("RENDER_EXTERNAL_URL") or "http://127.0.0.1:8000").rstrip("/")
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 
 

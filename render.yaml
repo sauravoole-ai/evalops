@@ -15,6 +15,20 @@ services:
         fromDatabase:
           name: evalops-stage-one-db
           property: connectionString
+  - name: evalops-lab
+    type: web
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: codex/browser-only-checks
+    autoDeployTrigger: off
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: evalops-stage-one-db
+          property: connectionString
 databases:
   - name: evalops-stage-one-db
     plan: free
