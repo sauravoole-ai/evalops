@@ -1,7 +1,9 @@
 import io
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -9,85 +11,86 @@ from PIL import Image
 import app
 
 
+PAYLOAD = {
+    "mode": "response",
+    "task": "Private task",
+    "reference": "Private reference marker",
+    "candidates": [{"name": "Private candidate label", "text": "Private input marker"},
+                   {"name": "Other", "text": "42"}],
+    "rules": [{"criterion": "correctness", "match": "exact", "expected": ["42", "Private expected marker"]}],
+}
+
+
 class WorkspaceTest(unittest.TestCase):
-    def test_bundled_classifier_preserves_signals_on_small_images(self):
-        old_db, old_model = app.DB, app.MODEL
-        try:
-            with tempfile.TemporaryDirectory() as directory:
-                app.DB = Path(directory) / "test.sqlite3"
-                app.MODEL = app.BASELINE_MODEL
-                with TestClient(app.app, base_url=app.ORIGIN, headers={"Origin": app.ORIGIN}) as client:
-                    client.post("/api/signup", json={
-                        "email": "image-review@example.test", "password": "test-password-123",
-                    })
+    def setUp(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, {
+            "DATABASE_URL": "", "EVALOPS_DB_PATH": str(Path(directory) / "reports.sqlite3"),
+            "EVALOPS_REQUIRE_POSTGRES": "0",
+        }))
 
-                    def upload(width, height):
-                        buffer = io.BytesIO()
-                        Image.new("RGB", (width, height), color="gray").save(buffer, "PNG")
-                        response = client.post("/api/image?name=sample.png", content=buffer.getvalue())
-                        self.assertEqual(response.status_code, 200)
-                        return response.json()
+    def client(self):
+        return TestClient(app.app, base_url=app.ORIGIN, headers={"Origin": app.ORIGIN})
 
-                    small = upload(480, 96)
-                    self.assertEqual((small["width"], small["height"]), (480, 96))
-                    self.assertEqual(small["score_min_short_edge"], 128)
-                    self.assertIsNone(small["score"])
-                    self.assertEqual(small["verdict"], "Inconclusive")
-                    self.assertEqual(len(small["features"]), 10)
-                    self.assertEqual(small["fft"]["side"], 96)
-                    self.assertEqual(len(small["fft"]["grayscale"]), 4 * 96 * 96 // 3)
-                    saved = client.get(f"/api/runs/{small['id']}").json()["result"]
-                    self.assertEqual(saved["score_min_short_edge"], 128)
-                    self.assertNotIn("fft", saved)
+    def test_history_survives_restart_and_is_scoped_and_minimized(self):
+        with self.client() as first:
+            self.assertEqual(first.get("/healthz").json(), {"status": "ok"})
+            page = first.get("/")
+            self.assertIn("HttpOnly", page.headers["set-cookie"])
+            self.assertIn("SameSite=strict", page.headers["set-cookie"])
+            self.assertIn("An AI Agent Evaluation and Reliability Framework", page.text)
+            self.assertEqual(first.get("/api/history").json(), [])
+            self.assertEqual(first.post("/api/evaluations", json=PAYLOAD, headers={
+                "Origin": "https://different.example",
+            }).status_code, 403)
+            report = first.post("/api/evaluations", json=PAYLOAD)
+            self.assertEqual(report.status_code, 200)
+            report_id = report.json()["id"]
+            self.assertTrue(report_id)
+            self.assertEqual(len(report.json()["report"]["results"]), 2)
+            self.assertIn("Private input marker", report.text)
+            self.assertIn("Private expected marker", report.text)
+            cookies = first.cookies
+            with TestClient(app.app, base_url=app.ORIGIN, headers={"Origin": app.ORIGIN}) as second:
+                second.get("/")
+                self.assertEqual(second.get("/api/history").json(), [])
+                self.assertEqual(second.get(f"/api/history/{report_id}").status_code, 404)
+                self.assertEqual(second.delete("/api/history").status_code, 204)
+            saved = first.get(f"/api/history/{report_id}")
+            self.assertEqual(saved.status_code, 200)
+            self.assertNotIn("Private", saved.text)
+        with self.client() as restarted:
+            restarted.cookies.update(cookies)
+            self.assertEqual(restarted.get("/api/history").json()[0]["id"], report_id)
+            self.assertEqual(restarted.delete("/api/history").status_code, 204)
+            self.assertEqual(restarted.get("/api/history").json(), [])
 
-                    boundary = upload(128, 480)
-                    self.assertIsNone(boundary["score_min_short_edge"])
-                    self.assertIsNotNone(boundary["score"])
-        finally:
-            app.DB, app.MODEL = old_db, old_model
+    def test_opt_out_and_bad_input(self):
+        with self.client() as client:
+            result = client.post("/api/evaluations", json={**PAYLOAD, "save": False})
+            self.assertEqual(result.status_code, 200)
+            self.assertIsNone(result.json()["id"])
+            self.assertEqual(client.get("/api/history").json(), [])
+            self.assertEqual(client.post("/api/evaluations", content=b"x" * 160001).status_code, 413)
+            self.assertEqual(client.post("/api/evaluations", json={"mode": "invalid"}).status_code, 422)
+            self.assertEqual(client.post("/api/evaluate/browser", json={}).status_code, 404)
 
-    def test_diagnostics_save_to_the_right_account(self):
-        old_db, old_model = app.DB, app.MODEL
-        try:
-            with tempfile.TemporaryDirectory() as directory:
-                app.DB = Path(directory) / "test.sqlite3"
-                app.MODEL = Path(directory) / "missing-model.json"
-                with TestClient(app.app, base_url=app.ORIGIN, headers={"Origin": app.ORIGIN}) as client:
-                    self.assertEqual(client.get("/").status_code, 200)
-                    self.assertEqual(client.get("/api/runs").status_code, 401)
-                    self.assertEqual(client.post("/api/signup", headers={"Origin": "https://different.example"},
-                                                 json={}).status_code, 403)
-                    first = {"email": "first@example.test", "password": "test-password-123"}
-                    self.assertEqual(client.post("/api/signup", json=first).status_code, 201)
-                    baseline = client.post("/api/evaluate", json={"target": "baseline"}).json()
-                    self.assertEqual((baseline["passed"], baseline["total"]), (12, 12))
-                    regression = client.post("/api/evaluate", json={"target": "regression"}).json()
-                    self.assertEqual((regression["passed"], regression["total"]), (8, 12))
-                    self.assertEqual(regression["comparison"]["reference_run_id"], baseline["id"])
-                    self.assertEqual(len(regression["comparison"]["regressions"]), 4)
-                    self.assertEqual(client.post("/api/image", content=b"not an image").status_code, 422)
-                    with io.BytesIO() as image_buffer:
-                        Image.new("RGB", (96, 96), color="gray").save(image_buffer, "PNG")
-                        response = client.post("/api/image?name=sample.png", content=image_buffer.getvalue())
-                    self.assertEqual(response.status_code, 200)
-                    image = response.json()
-                    self.assertEqual(image["verdict"], "Inconclusive")
-                    self.assertIsNone(image["score"])
-                    self.assertEqual(len(image["features"]), 10)
-                    self.assertEqual(len(client.get("/api/runs").json()), 3)
-                    self.assertEqual(client.post("/api/logout").status_code, 204)
-                    self.assertEqual(client.get("/api/runs").status_code, 401)
-                    self.assertEqual(client.post("/api/signup", json={
-                        "email": "other@example.test", "password": "test-password-456"
-                    }).status_code, 201)
-                    self.assertEqual(client.get("/api/runs").json(), [])
-                    self.assertEqual(client.get(f"/api/runs/{image['id']}").status_code, 404)
-                    client.post("/api/logout")
-                    self.assertEqual(client.post("/api/login", json=first).status_code, 200)
-                    self.assertEqual(client.get(f"/api/runs/{image['id']}").status_code, 200)
-        finally:
-            app.DB, app.MODEL = old_db, old_model
+    def test_media_small_image_cutoff_and_trained_classifier(self):
+        with self.client() as client:
+            def upload(width, height):
+                buffer = io.BytesIO()
+                Image.new("RGB", (width, height), color="gray").save(buffer, "PNG")
+                response = client.post("/api/image?name=sample.png", content=buffer.getvalue())
+                self.assertEqual(response.status_code, 200)
+                return response.json()
 
-
-if __name__ == "__main__":
-    unittest.main()
+            small = upload(480, 96)
+            self.assertEqual((small["width"], small["height"]), (480, 96))
+            self.assertEqual(small["score_min_short_edge"], 128)
+            self.assertIsNone(small["score"])
+            self.assertEqual(small["verdict"], "Inconclusive")
+            self.assertEqual(len(small["features"]), 10)
+            boundary = upload(128, 480)
+            self.assertIsNone(boundary["score_min_short_edge"])
+            self.assertIsNotNone(boundary["score"])
+            self.assertEqual(client.post("/api/image", content=b"not an image").status_code, 422)

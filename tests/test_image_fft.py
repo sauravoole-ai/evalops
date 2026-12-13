@@ -1,4 +1,4 @@
-"""Verify FFT visualization against a known spatial-frequency pattern."""
+"""Check visual evidence against a known spatial frequency."""
 import base64
 import io
 import unittest

@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!requirements.txt
+!app.py
+!evaluation.py
+!history.py
+!imaging.py
+!media.py
+!static/
+!static/**
+!models/
+!models/tiny-genimage-baseline.json
