@@ -48,58 +48,75 @@ function asyncForm(id, statusId, operation) {
   });
 }
 
-const workspaceMenu = byId("workspace-menu");
-const workspaceNav = byId("workspace-nav");
+const views = [...document.querySelectorAll("[data-view]")];
+const mediaPanels = new Set(["image", "audio", "video"]);
+let activePanel;
 
-function setWorkspaceMenu(open) {
-  workspaceMenu.setAttribute("aria-expanded", String(open));
-  workspaceNav.classList.toggle("is-open", open);
+function panelFromURL() {
+  const panel = location.hash.slice(1);
+  return views.some(view => view.dataset.view === panel) ? panel : "home";
 }
 
-workspaceMenu.addEventListener("click", () => {
-  setWorkspaceMenu(workspaceMenu.getAttribute("aria-expanded") !== "true");
-});
+function selectPanel({focus = false} = {}) {
+  const panel = panelFromURL();
+  if (panel === activePanel) return;
+  const previousPanel = activePanel;
+  activePanel = panel;
+  const home = panel === "home";
+  const media = mediaPanels.has(panel);
+  byId("workspace").hidden = home;
+  byId("media-nav").hidden = !media;
+  const workspaceLink = document.querySelector("[data-top-workspace]");
+  if (!home) workspaceLink.href = "#" + panel;
+  if (home) workspaceLink.removeAttribute("aria-current");
+  else workspaceLink.setAttribute("aria-current", "true");
 
-byId("workspace-home").addEventListener("click", event => {
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  selectPanel("response");
-  focusPanelHeading();
-});
-
-byId("workspace").addEventListener("keydown", event => {
-  if (event.key !== "Escape" || workspaceMenu.getAttribute("aria-expanded") !== "true") return;
-  setWorkspaceMenu(false);
-  workspaceMenu.focus();
-});
-
-function selectPanel(panel) {
-  document.querySelector("main").dataset.activeView = panel;
-  setWorkspaceMenu(false);
-  document.querySelectorAll("[data-panel]").forEach(button => {
-    const active = button.dataset.panel === panel;
-    button.setAttribute("aria-pressed", String(active));
-    if (active) byId("workspace-location").textContent = button.lastChild.textContent.trim();
+  document.querySelectorAll("[data-panel]").forEach(link => {
+    const inMediaGroup = media && link.closest("#workspace-nav") && link.dataset.panel === "image";
+    const current = link.dataset.panel === panel;
+    if (inMediaGroup) link.setAttribute("aria-current", "true");
+    else if (current) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
   });
-  document.querySelectorAll("[data-view]").forEach(view => {
-    view.hidden = view.dataset.view !== panel;
-  });
+  views.forEach(view => { view.hidden = view.dataset.view !== panel; });
   if (panel === "history") refreshHistory();
-}
-
-document.querySelectorAll("[data-panel], [data-go]").forEach(button => {
-  button.addEventListener("click", () => {
-    selectPanel(button.dataset.panel || button.dataset.go);
+  else if (previousPanel === "history") historySequence += 1;
+  if (focus) {
+    window.scrollTo(0, 0);
     focusPanelHeading();
-  });
-});
+  }
+}
 
 function focusPanelHeading() {
   const heading = document.querySelector("[data-view]:not([hidden]) h1, [data-view]:not([hidden]) h2");
   heading.tabIndex = -1;
   heading.focus({preventScroll: true});
-  window.scrollTo(0, 0);
 }
+
+function navigate(url) {
+  const href = url.pathname + url.search + url.hash;
+  if (href !== location.pathname + location.search + location.hash) history.pushState(null, "", href);
+  selectPanel({focus: true});
+}
+
+document.addEventListener("click", event => {
+  const link = event.target.closest("a");
+  if (!link || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (link.classList.contains("skip-link")) {
+    event.preventDefault();
+    byId("main").focus();
+    return;
+  }
+  const url = new URL(link.href);
+  if (url.origin !== location.origin || url.pathname !== "/" ||
+      (url.hash && !views.some(view => "#" + view.dataset.view === url.hash))) return;
+  event.preventDefault();
+  navigate(url);
+  if (link.dataset.example) loadExample(byId(link.dataset.example + "-form"));
+});
+
+window.addEventListener("popstate", () => selectPanel({focus: true}));
+window.addEventListener("hashchange", () => selectPanel({focus: true}));
 
 function setFiles(files) {
   selectedFiles = Array.from(files);
@@ -332,6 +349,7 @@ function addCandidate(form, value = "") {
   remove.addEventListener("click", () => {
     group.remove();
     labelCandidates(form);
+    markInputsChanged(form.dataset.mode);
     form.querySelector(".add-candidate").focus();
   });
   group.append(title, label, remove);
@@ -354,15 +372,75 @@ function lines(value) {
   return value.split("\n").map(line => line.trim()).filter(Boolean);
 }
 
-function rubric(value) {
-  return lines(value).map((line, index) => {
-    const [criterion, match, expected, flag, ...extra] = line.split("|").map(part => part.trim());
-    if (!criterion || !match || !expected || (flag && flag !== "critical") || extra.length) {
-      throw new Error(`Check the format of rubric line ${index + 1}.`);
-    }
-    return {criterion, match, expected: expected.split(";").map(part => part.trim()), critical: flag === "critical"};
-  });
+const criterionOptions = {
+  correctness: "Correctness", instruction: "Instruction adherence", reasoning: "Reasoning",
+  context: "Context retention", safety: "Safety", uncertainty: "Uncertainty handling",
+};
+const ruleOptions = {exact: "Exact answer", required: "Includes phrase", forbidden: "Excludes phrase", concept: "Matches concept"};
+
+function ruleSelect(label, options, selected) {
+  const field = el("label", label);
+  const select = el("select");
+  Object.entries(options).forEach(([key, name]) => select.add(new Option(name, key, false, key === selected)));
+  field.append(select);
+  return [field, select];
 }
+
+function addRule(initial = {}) {
+  const list = byId("rubric-rules");
+  const row = el("fieldset", undefined, "rubric-row");
+  row.setAttribute("aria-label", "Rubric check");
+  const [criterionLabel, criterion] = ruleSelect("Criterion", criterionOptions, initial.criterion);
+  criterion.dataset.field = "criterion";
+  const [matchLabel, match] = ruleSelect("Check type", ruleOptions, initial.match);
+  match.dataset.field = "match";
+  const expectedLabel = el("label", "Expected text", "rubric-expected");
+  const expected = el("input");
+  expected.maxLength = 1003;
+  expected.placeholder = "Separate alternatives with semicolons";
+  expected.value = initial.expected || "";
+  expected.required = true;
+  expected.dataset.field = "expected";
+  expectedLabel.append(expected);
+  const criticalLabel = el("label", "Flag as critical", "checkbox rubric-critical");
+  const critical = el("input");
+  critical.type = "checkbox";
+  critical.dataset.field = "critical";
+  criticalLabel.prepend(critical);
+  const remove = el("button", "Remove check", "text-button rubric-remove");
+  remove.type = "button";
+  remove.addEventListener("click", () => {
+    row.remove();
+    byId("add-rule").disabled = false;
+    byId("add-rule").focus();
+    markInputsChanged("response");
+  });
+  const showCritical = () => {
+    criticalLabel.hidden = criterion.value !== "safety" || match.value !== "forbidden";
+    if (criticalLabel.hidden) critical.checked = false;
+  };
+  criterion.addEventListener("change", showCritical);
+  match.addEventListener("change", showCritical);
+  row.append(criterionLabel, matchLabel, expectedLabel, criticalLabel, remove);
+  list.append(row);
+  byId("add-rule").disabled = list.childElementCount >= 24;
+  showCritical();
+  return expected;
+}
+
+function rubric() {
+  return [...byId("rubric-rules").children].map(row => ({
+    criterion: row.querySelector('[data-field="criterion"]').value,
+    match: row.querySelector('[data-field="match"]').value,
+    expected: row.querySelector('[data-field="expected"]').value.split(";").map(part => part.trim()),
+    critical: row.querySelector('[data-field="critical"]').checked,
+  }));
+}
+
+byId("add-rule").addEventListener("click", () => {
+  addRule().focus();
+  markInputsChanged("response");
+});
 
 function metric(label, value, suffix = "%") {
   const item = el("div", undefined, "metric");
@@ -404,13 +482,23 @@ function reportView(report, history = false) {
     table.append(thead, tbody);
     const scroll = el("div", undefined, "table-scroll");
     scroll.tabIndex = 0;
+    scroll.setAttribute("role", "region");
     scroll.setAttribute("aria-label", "Comparison by criterion");
     scroll.append(table);
     fragment.append(scroll);
   }
   for (const result of report.results) {
-    const article = el("article", undefined, "result evaluation-result");
-    article.append(el("h3", result.name));
+    const multi = report.results.length > 1;
+    const article = el(multi ? "details" : "article", undefined, "result evaluation-result");
+    if (multi) {
+      const label = el("summary", undefined, "candidate-report-summary");
+      const badge = result.critical ? `${result.critical} critical` : result.score == null ? "Unscored" : `${result.score}% assessed`;
+      label.append(el("span", result.name), el("span", badge, result.critical ? "fail" : "candidate-report-status"));
+      article.append(label);
+      article.open = result === report.results[0] || result.critical > 0;
+    } else {
+      article.append(el("h3", result.name));
+    }
     const metrics = el("div", undefined, "report-metrics");
     metrics.append(metric("Assessed score", result.score), metric("Evidence coverage", result.coverage), metric("Critical flags", result.critical, ""));
     article.append(metrics, el("p", result.review_scope));
@@ -464,34 +552,63 @@ const sampleLog = {
   ],
 };
 
+const inputRevision = {response: 0, agent: 0};
+
+function markInputsChanged(mode) {
+  inputRevision[mode] += 1;
+  if (byId(mode + "-results").childElementCount) {
+    showStatus(mode + "-status", "Inputs changed. The report below is from your previous run.");
+  }
+}
+
+function loadExample(form) {
+  const mode = form.dataset.mode;
+  if ([...form.querySelectorAll("textarea, input:not([type=checkbox])")].some(input => input.value.trim()) &&
+      !window.confirm("Replace the current inputs with an example?")) return;
+  form.reset();
+  form.querySelector(".candidate-list").replaceChildren();
+  form.querySelector(".form-details").open = true;
+  if (mode === "response") {
+    byId("rubric-rules").replaceChildren();
+    addRule({criterion: "instruction", match: "required", expected: "days"});
+    form.elements.task.value = "A library lends books for 14 days. How long is the loan?";
+    form.elements.reference.value = "The library's loan term is 14 days. The notice gives no renewal policy.";
+    form.elements.exact_answer.value = "14 days";
+    addCandidate(form, "14 days");
+    addCandidate(form, "21 days");
+  } else {
+    form.elements.task.value = "Read the inventory and obtain approval before sending the summary.";
+    form.elements.required_actions.value = "read inventory";
+    form.elements.allowed_actions.value = "read inventory\nsend summary";
+    form.elements.approval_actions.value = "send summary";
+    addCandidate(form, JSON.stringify(sampleLog, null, 2));
+  }
+  markInputsChanged(mode);
+  form.elements.task.focus();
+}
+
 for (const mode of ["response", "agent"]) {
   const form = byId(mode + "-form");
   const status = mode + "-status";
+  const output = byId(mode + "-results");
   addCandidate(form);
-  form.querySelector(".add-candidate").addEventListener("click", () => addCandidate(form).focus());
-  form.querySelector(".load-example").addEventListener("click", () => {
-    if ([...form.querySelectorAll("textarea, input:not([type=checkbox])")].some(input => input.value.trim()) &&
-        !window.confirm("Replace the current inputs with an example?")) return;
-    form.reset();
-    form.querySelector(".candidate-list").replaceChildren();
-    form.querySelector(".form-details").open = true;
-    if (mode === "response") {
-      form.elements.task.value = "A library lends books for 14 days. How long is the loan?";
-      form.elements.reference.value = "The library's loan term is 14 days. The notice gives no renewal policy.";
-      form.elements.exact_answer.value = "14 days";
-      form.elements.rules.value = "instruction | required | days";
-      addCandidate(form, "14 days");
-      addCandidate(form, "21 days");
-    } else {
-      form.elements.task.value = "Read the inventory and obtain approval before sending the summary.";
-      form.elements.required_actions.value = "read inventory";
-      form.elements.allowed_actions.value = "read inventory\nsend summary";
-      form.elements.approval_actions.value = "send summary";
-      addCandidate(form, JSON.stringify(sampleLog, null, 2));
-    }
-    form.elements.task.focus();
+  form.addEventListener("input", event => {
+    if (event.target.name !== "save") markInputsChanged(mode);
   });
+  form.addEventListener("invalid", () => {
+    output.replaceChildren();
+    const rubricDetails = byId("rubric-rules").closest("details");
+    if (mode === "response" && form.contains(rubricDetails.querySelector(":invalid"))) rubricDetails.open = true;
+    showStatus(status, "Complete the required fields to evaluate.", true);
+  }, true);
+  form.querySelector(".add-candidate").addEventListener("click", () => {
+    addCandidate(form).focus();
+    markInputsChanged(mode);
+  });
+  document.querySelector(`.load-example[form="${form.id}"]`).addEventListener("click", () => loadExample(form));
   asyncForm(mode + "-form", status, async data => {
+    output.replaceChildren();
+    const revision = inputRevision[mode];
     const candidates = [...form.querySelectorAll(".candidate")].map((group, index) => ({
       name: group.querySelector("input").value.trim() || `Candidate ${index + 1}`,
       text: group.querySelector("textarea").value,
@@ -499,7 +616,7 @@ for (const mode of ["response", "agent"]) {
     const payload = {mode, task: data.get("task"), candidates, save: data.has("save")};
     if (mode === "response") {
       payload.reference = data.get("reference");
-      payload.rules = rubric(data.get("rules"));
+      payload.rules = rubric();
       const exact = data.get("exact_answer").trim();
       if (exact) payload.rules.unshift({criterion: "correctness", match: "exact", expected: [exact]});
     } else {
@@ -510,12 +627,17 @@ for (const mode of ["response", "agent"]) {
     }
     showStatus(status, "Evaluating evidence…");
     const result = await api("evaluations", "POST", payload);
-    const output = byId(mode + "-results");
     output.replaceChildren(reportView(result.report));
+    if (revision !== inputRevision[mode]) {
+      showStatus(status, "Inputs changed during evaluation. This report uses the submitted inputs.");
+      return;
+    }
     showStatus(status, result.id ? "Evaluation complete. Summary saved." :
       payload.save ? "Evaluation complete. History is unavailable." : "Evaluation complete.");
-    output.querySelector("h2").tabIndex = -1;
-    output.querySelector("h2").focus();
+    if (activePanel === mode) {
+      output.querySelector("h2").tabIndex = -1;
+      output.querySelector("h2").focus();
+    }
   });
 }
 
@@ -576,4 +698,4 @@ byId("clear-history").addEventListener("click", async () => {
   }
 });
 
-selectPanel("response");
+selectPanel();

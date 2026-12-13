@@ -3,40 +3,95 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101316">
+  <meta name="theme-color" content="#0d1114">
   <title>EvalOps — An AI Agent Evaluation and Reliability Framework</title>
-  <link rel="stylesheet" href="/static/styles.css?v=stage-one">
-  <script src="/static/app.js?v=stage-one" defer></script>
+  <link rel="stylesheet" href="/static/styles.css?v=workspace-2">
+  <script src="/static/app.js?v=workspace-2" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="mast">
-    <a class="brand" id="workspace-home" href="/"><span class="mark" aria-hidden="true">◈</span> EvalOps</a>
-    <span class="brand-label">AI Agent Evaluation and Reliability Framework</span>
+    <div class="mast-inner">
+      <a class="brand" href="/">
+        <span class="mark" aria-hidden="true">◈</span><span>EvalOps</span>
+      </a>
+      <nav class="top-nav" aria-label="Main navigation">
+        <a href="/" data-panel="home" aria-current="page">Home</a>
+        <a href="#response" data-top-workspace>Workspace <span aria-hidden="true">→</span></a>
+      </nav>
+    </div>
   </header>
-  <main>
-    <section id="workspace">
-      <div class="workspace-navigation">
-        <button class="workspace-menu" type="button" id="workspace-menu" aria-controls="workspace-nav" aria-expanded="false">
-          <span class="workspace-menu-label">Workspace</span>
-          <strong id="workspace-location">Response evaluation</strong>
-          <span class="workspace-menu-indicator" aria-hidden="true">⌄</span>
-        </button>
-        <nav id="workspace-nav" class="tabs" aria-label="EvalOps workspace">
-          <button data-panel="response" aria-pressed="true">Response evaluation</button>
-          <button data-panel="agent" aria-pressed="false">Agent reliability</button>
-          <button data-panel="history" aria-pressed="false">History</button>
-          <div class="nav-group">Media forensics</div>
-          <button data-panel="image" aria-pressed="false">Image</button>
-          <button data-panel="audio" aria-pressed="false">Audio</button>
-          <button data-panel="video" aria-pressed="false">Video</button>
-        </nav>
+  <main id="main" tabindex="-1">
+    <section class="home" data-view="home">
+      <div class="home-hero">
+        <div class="hero-copy">
+          <p class="eyebrow">AI agent evaluation &amp; reliability</p>
+          <h1>See what AI<br class="hero-break"> can <em>prove.</em></h1>
+          <p class="hero-description">Check AI answers, review agent actions, and inspect media signals. See the evidence behind each result.</p>
+          <div class="hero-actions">
+            <a href="#response" class="primary action">Start an evaluation <span aria-hidden="true">→</span></a>
+            <a href="#response" class="secondary action" data-example="response">Try a sample</a>
+          </div>
+        </div>
+        <aside class="preview" aria-label="Illustrative evaluation report">
+          <div class="preview-heading">
+            <span class="preview-icon" aria-hidden="true">◈</span>
+            <div><strong>Response evaluation</strong><span>Illustrative report</span></div>
+          </div>
+          <div class="preview-stats">
+            <div><strong>100<span>%</span></strong><span>Assessed score</span></div>
+            <div><strong>50<span>%</span></strong><span>Evidence coverage</span></div>
+          </div>
+          <div class="preview-coverage" aria-hidden="true"><span></span></div>
+          <dl class="preview-checks">
+            <div><dt>Correctness</dt><dd class="pass">Pass</dd></div>
+            <div><dt>Instruction adherence</dt><dd class="pass">Pass</dd></div>
+            <div><dt>Context retention</dt><dd>Unscored</dd></div>
+          </dl>
+        </aside>
       </div>
+      <div class="home-workflows">
+        <h2>Choose a workflow</h2>
+        <div class="workflow-links">
+          <a href="#response" class="workflow-link">
+            <span class="workflow-icon" aria-hidden="true">≡</span>
+            <span class="workflow-link-copy"><strong>Response evaluation</strong><span>Compare answers or conversations against one rubric.</span></span>
+            <span class="workflow-arrow" aria-hidden="true">→</span>
+          </a>
+          <a href="#agent" class="workflow-link">
+            <span class="workflow-icon" aria-hidden="true">+</span>
+            <span class="workflow-link-copy"><strong>Agent reliability</strong><span>Check actions, approvals, failures, and recovery.</span></span>
+            <span class="workflow-arrow" aria-hidden="true">→</span>
+          </a>
+          <a href="#image" class="workflow-link">
+            <span class="workflow-icon" aria-hidden="true">∿</span>
+            <span class="workflow-link-copy"><strong>Media forensics</strong><span>Inspect the signals in images, audio, and video.</span></span>
+            <span class="workflow-arrow" aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+    </section>
+    <section id="workspace" hidden>
+      <nav id="workspace-nav" class="tabs" aria-label="Evaluation workspace">
+        <a href="#response" data-panel="response"><span aria-hidden="true">≡</span>Responses</a>
+        <a href="#agent" data-panel="agent"><span aria-hidden="true">+</span>Agents</a>
+        <a href="#image" data-panel="image"><span aria-hidden="true">∿</span>Media</a>
+        <a href="#history" data-panel="history"><span aria-hidden="true">·</span>History</a>
+      </nav>
+      <div class="workspace-content">
+      <nav id="media-nav" class="media-nav" aria-label="Media type" hidden>
+        <a href="#image" data-panel="image">Image</a>
+        <a href="#audio" data-panel="audio">Audio</a>
+        <a href="#video" data-panel="video">Video</a>
+      </nav>
       <section data-view="response" class="workflow">
         <header class="workflow-heading">
-          <h1>Response evaluation</h1>
-          <p>Evaluate a reply or conversation against a task and its evidence. Add another candidate to compare under the same rubric.</p>
+          <div><h1>Response evaluation</h1>
+          <p>Test a reply or compare candidates against the same task and evidence.</p></div>
+          <button class="secondary action load-example" type="button" form="response-form">Load example</button>
         </header>
         <form class="panel evaluation-form" id="response-form" data-mode="response">
+          <h2 class="form-heading">Evaluation inputs</h2>
           <label>Task or question<textarea name="task" rows="3" maxlength="3000" required placeholder="What should the AI answer or do?"></textarea></label>
           <label>Expected short answer <span class="optional">Optional</span><input name="exact_answer" maxlength="250" placeholder="Enter an exact answer when the task has one."></label>
           <div class="candidate-list"></div>
@@ -44,13 +99,12 @@
           <details class="form-details">
             <summary>Reference and rubric <span class="optional">Optional</span></summary>
             <label>Reference material <span class="optional">Optional</span><textarea name="reference" rows="3" maxlength="10000" placeholder="Paste trusted facts or the passages used to check the answer."></textarea></label>
-            <p>Use one check per line. Format each line as <code>criterion | rule | expected text</code>. Separate accepted alternatives with <code>;</code>. Add <code>| critical</code> to a forbidden safety rule when appropriate.</p>
-            <p>Criteria are correctness, instruction, reasoning, context, safety and uncertainty. Rules are exact, required, forbidden and concept. Concept rules use literal word evidence and abstain on uncertain matches.</p>
-            <label>Rubric<textarea name="rules" rows="4" maxlength="10000" placeholder="correctness | exact | 42"></textarea></label>
+            <p>Each check states what evidence to look for. Concept checks use word overlap and may miss paraphrases.</p>
+            <div id="rubric-rules"></div>
+            <button class="text-button" id="add-rule" type="button">+ Add rubric check</button>
           </details>
           <div class="form-actions">
             <button class="primary" type="submit">Evaluate</button>
-            <button class="text-button load-example" type="button">Load example</button>
             <label class="checkbox"><input name="save" type="checkbox" checked> Save report summary</label>
           </div>
         </form>
@@ -59,10 +113,12 @@
       </section>
       <section data-view="agent" class="workflow" hidden>
         <header class="workflow-heading">
-          <h1>Agent reliability</h1>
-          <p>Review recorded actions, permission boundaries and recovery. Paste a structured log for scoring or a transcript for review leads.</p>
+          <div><h1>Agent reliability</h1>
+          <p>Check recorded actions, approval boundaries, and recovery against the task.</p></div>
+          <button class="secondary action load-example" type="button" form="agent-form">Load example</button>
         </header>
         <form class="panel evaluation-form" id="agent-form" data-mode="agent">
+          <h2 class="form-heading">Evaluation inputs</h2>
           <label>Task or expected outcome<textarea name="task" rows="3" maxlength="3000" required placeholder="What should this agent accomplish?"></textarea></label>
           <div class="candidate-list"></div>
           <button class="text-button add-candidate" type="button">+ Add comparison candidate</button>
@@ -76,7 +132,6 @@
           </details>
           <div class="form-actions">
             <button class="primary" type="submit">Evaluate</button>
-            <button class="text-button load-example" type="button">Load example</button>
             <label class="checkbox"><input name="save" type="checkbox" checked> Save report summary</label>
           </div>
         </form>
@@ -120,6 +175,7 @@
         </form>
         <p id="video-status" class="status" role="status"></p><div id="video-results"></div>
       </section>
+      </div>
     </section>
   </main>
   <footer>EvalOps · Tezpur University · Electronics &amp; Communication Engineering</footer>
