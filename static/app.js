@@ -510,6 +510,7 @@ function reportView(report, history = false) {
       article.append(suspects);
     } else if (result.risk_leads) article.append(el("p", `${result.risk_leads} unverified review leads in the original report.`));
     const criteria = el("div", undefined, "criteria");
+    const firstFailed = result.criteria.find(item => item.findings.some(finding => finding.status === "fail"));
     for (const item of result.criteria) {
       const detail = el("details");
       const score = item.score == null ? (item.coverage == null ? "Not applicable" : "Unscored") : `${item.score}%`;
