@@ -49,6 +49,8 @@ Audio accepts short PCM WAV files and renders a log-power spectrogram, clipping 
 
 The image pipeline crops at native pixel resolution, converts to luminance, removes the DC mean, applies a Hann window, and computes a 2‑D FFT. It summarizes the radial energy distribution and measures high-pass residuals using spatial second differences. A logistic classifier can combine the spectral and residual features. Low and high decision thresholds create an explicit inconclusive range. Scores are raw model scores and require calibration before interpreting them as probabilities.
 
+Each image report shows the exact grayscale crop, centered FFT power spectrum, and signed high-pass residual from the feature extractor. Choose a frequency band to isolate its radial bins and see its share of measured energy. The FFT is displayed in dB relative to peak power with a −60 dB floor. Residual display contrast is clipped and the residual omits the one-pixel border. These panels explain the measurements used by the model. They do not establish image origin.
+
 Prepare training and holdout directories, each with `camera/` and `generated/` subdirectories. Keep generators and camera sources disjoint across the two sets, match content and compression distributions, and group edited versions of each original image together. Compare raw-image performance and coverage with a separately recompressed holdout. The trainer checks identical files across splits and reports balanced accuracy, a confusion matrix, and coverage.
 
 ```bash

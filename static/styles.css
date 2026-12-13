@@ -203,8 +203,6 @@ tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
 .diagnosis .result { border-top: 1px solid var(--line); padding-top: 15px; }
 .report-title, .spectrum-labels { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .report-title .quiet { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: .82rem; }
-.bands { display: grid; gap: 9px; margin-block: 13px; }
-.band { display: grid; grid-template-columns: 76px 1fr 57px; gap: 8px; align-items: center; font-size: .82rem; }
 progress { width: 100%; accent-color: var(--accent); height: 7px; }
 .fingerprint { overflow-wrap: anywhere; font-size: .82rem; margin-top: 8px; }
 .diagnosis .evidence-grid { display: flex; flex-wrap: wrap; gap: 12px 24px; }
@@ -259,3 +257,9 @@ footer { border-top: 1px solid var(--line); padding-block: 19px 26px; color: var
 .finding-values { display: grid; grid-template-columns: minmax(62px, auto) minmax(0, 1fr); gap: 5px 12px; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .finding-values dt { font-weight: 650; }
 .finding-values dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+
+.fft-view label { display: grid; gap: .45rem; max-width: 28rem; }
+.fft-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 1rem; margin-top: 1rem; }
+.fft-panels figure { margin: 0; min-width: 0; }
+.fft-panels canvas { display: block; width: 100%; max-width: 192px; height: auto; aspect-ratio: 1; image-rendering: pixelated; background: #000; }
+.fft-panels figcaption { margin-top: .45rem; }

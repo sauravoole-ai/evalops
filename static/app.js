@@ -134,6 +134,57 @@ drop.addEventListener("drop", event => {
   setFiles(event.dataTransfer.files);
 });
 
+const imageBands = [
+  ["low_band", "Low"], ["mid_band", "Mid"], ["high_band", "High"], ["upper_band", "Upper"],
+];
+
+function imageFrequencyView({ fft, features }) {
+  const section = el("section", undefined, "fft-view");
+  const selector = el("select");
+  selector.append(new Option("All frequencies", "all"));
+  imageBands.forEach(([key, label], index) => {
+    const range = fft.band_edges.slice(index, index + 2).join("–");
+    selector.append(new Option(`${label} · ${range} cycles/px · ${(features[key] * 100).toFixed(1)}%`, String(index)));
+  });
+  const label = el("label", "Frequency band ");
+  label.append(selector);
+  const panels = el("div", undefined, "fft-panels");
+
+  function panel(name, pixels, side) {
+    const figure = el("figure");
+    const canvas = el("canvas");
+    canvas.width = canvas.height = side;
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", name);
+    figure.append(canvas, el("figcaption", name));
+    panels.append(figure);
+    const context = canvas.getContext("2d");
+    const frame = context.createImageData(side, side);
+    const samples = atob(pixels);
+    return (band = "all") => {
+      const center = Math.floor(side / 2);
+      const index = Number(band);
+      for (let i = 0; i < samples.length; i++) {
+        const radius = Math.hypot(i % side - center, Math.floor(i / side) - center) / side;
+        const visible = band === "all" || (radius > fft.band_edges[index] && radius <= fft.band_edges[index + 1]);
+        const value = visible ? samples.charCodeAt(i) : 0;
+        const offset = i * 4;
+        frame.data[offset] = frame.data[offset + 1] = frame.data[offset + 2] = value;
+        frame.data[offset + 3] = 255;
+      }
+      context.putImageData(frame, 0, 0);
+    };
+  }
+
+  panel("Grayscale crop", fft.grayscale, fft.side)();
+  const drawSpectrum = panel("FFT power spectrum", fft.spectrum, fft.side);
+  panel("High-pass residual", fft.residual, fft.side - 2)();
+  drawSpectrum();
+  selector.addEventListener("change", () => drawSpectrum(selector.value));
+  section.append(label, panels, el("p", "FFT brightness: −60 to 0 dB relative to peak power. Residual: gray = zero; extremes clipped for display. Band percentages use measured energy from 0.025 to 0.5 cycles/px.", "quiet"));
+  return section;
+}
+
 function imageReport(result) {
   const report = el("article", undefined, "result");
   const title = el("div", undefined, "report-title");
@@ -147,17 +198,7 @@ function imageReport(result) {
     report.append(el("p", "Experimental image model score " + result.score + "%. Image origin remains unverified."));
   }
   if (result.metadata_marker) report.append(el("p", "Unverified software tag: " + result.metadata_marker));
-  const bands = el("div", undefined, "bands");
-  for (const [key, label] of [["low_band", "Low"], ["mid_band", "Mid"], ["high_band", "High"], ["upper_band", "Upper"]]) {
-    const band = el("div", undefined, "band");
-    const bar = el("progress");
-    bar.max = 100;
-    bar.value = 100 * result.features[key];
-    bar.setAttribute("aria-label", label + " frequency energy");
-    band.append(el("span", label + " band"), bar, el("span", bar.value.toFixed(1) + "%"));
-    bands.append(band);
-  }
-  report.append(bands, el("p", "Spectral slope " + result.features.spectral_slope.toFixed(2) +
+  report.append(imageFrequencyView(result), el("p", "Spectral slope " + result.features.spectral_slope.toFixed(2) +
     " · Residual RMS " + result.features.residual_rms.toFixed(4)));
   if (result.sha256) appendFingerprint(report, result.sha256);
   return report;
