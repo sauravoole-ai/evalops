@@ -10,6 +10,7 @@ RUN python -m pip install --no-cache-dir -r requirements-browser.txt
 
 COPY app.py access_review.py browser_checks.py imaging.py media.py reliability.py ./
 COPY static/ static/
+COPY config/browser-targets.staging.json config/
 COPY models/tiny-genimage-baseline.json models/
 COPY tools/check_browser_runtime.py tools/
 

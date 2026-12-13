@@ -14,3 +14,5 @@
 !models/tiny-genimage-baseline.json
 !tools/
 !tools/check_browser_runtime.py
+!config/
+!config/browser-targets.staging.json

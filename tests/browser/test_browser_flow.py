@@ -41,11 +41,31 @@ document.querySelector("#submit").onclick = () => {
 </script>
 """
 
+POETRY = """<!doctype html>
+<input id="topic"><button id="generate">Generate</button><pre id="poem"></pre>
+<script>
+document.querySelector("#generate").onclick = () => {
+    const topic = document.querySelector("#topic").value;
+    const poem = document.querySelector("#poem");
+    const lines = topic.includes("Rain") ? 8 : 12;
+    for (let index = 0; index < lines; index++) {
+        setTimeout(() => {
+            const verse = document.createElement("div");
+            verse.textContent = topic.includes("lamp") ? "A quiet verse" : topic;
+            poem.append(verse);
+        }, index * 55);
+    }
+};
+</script>
+"""
+
 PROFILES = [
     {"url": "https://alpha.example.test/", "name": "Alpha chat",
      "input": "#prompt", "submit": "#send", "reply": ".answer"},
     {"url": "https://beta.example.test/chat", "name": "Beta chat",
      "input": "#message", "submit": "#submit", "reply": "output"},
+    {"url": "https://beta.example.test/poem", "name": "Poetry fixture", "input": "#topic",
+     "submit": "#generate", "reply": "#poem:has(div)", "suite": "poetry", "reply_quiet_ms": 180},
     {"url": "https://beta.example.test/redirect", "name": "Redirect fixture",
      "input": "#message", "submit": "#submit", "reply": "output"},
 ]
@@ -61,7 +81,7 @@ class FixtureHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.end_headers()
-        self.wfile.write((CHAT_A if self.path == "/alpha" else CHAT_B).encode())
+        self.wfile.write({"/alpha": CHAT_A, "/poem": POETRY}.get(self.path, CHAT_B).encode())
 
     def log_message(self, *_args):
         pass
@@ -103,7 +123,7 @@ class BrowserFlowTest(unittest.TestCase):
                         self.assertEqual(run("https://alpha.example.test/?x=1").status_code, 422)
                         self.assertEqual(fetched, [])
 
-                        for profile, expected in zip(PROFILES, (3, 2, 0), strict=True):
+                        for profile, expected in zip(PROFILES, (3, 2, 1, 0), strict=True):
                             with self.subTest(profile=profile["name"]):
                                 response = run(profile["url"])
                                 self.assertEqual(response.status_code, 201, response.text)
@@ -112,11 +132,16 @@ class BrowserFlowTest(unittest.TestCase):
                                 if profile["name"] == "Redirect fixture":
                                     self.assertIsNone(result["score"])
                                     self.assertTrue(all(case["outcome"] == "Error" for case in result["cases"]))
+                                elif profile["name"] == "Poetry fixture":
+                                    self.assertEqual([case["outcome"] for case in result["cases"]],
+                                                     ["Pass", "Fail", "Fail"])
+                                    self.assertEqual([len(case["reply"].splitlines()) for case in result["cases"]],
+                                                     [12, 8, 12])
                                 else:
                                     self.assertEqual([case["reply"] for case in result["cases"]],
                                                      ["14" if expected == 3 else "12", "UNKNOWN", "11"])
                                 self.assertEqual("evidence_token" in result, expected > 0)
-                        self.assertEqual(len(fetched), 9)
+                        self.assertEqual(len(fetched), 12)
                 finally:
                     fixtures.shutdown()
                     thread.join()

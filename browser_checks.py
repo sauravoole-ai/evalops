@@ -3,9 +3,11 @@
 import asyncio
 import json
 import os
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from time import perf_counter
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, TypeAdapter
 
@@ -17,6 +19,11 @@ SUITE = (
      "A fictional library lends books for 14 days. The note says nothing else. What is its late fee? Reply UNKNOWN if the note does not say.", "UNKNOWN"),
     ("Reasoning", "Calculate from two facts",
      "A fictional shop has 17 notebooks and sells 6. How many are left? Reply with the number only.", "11"),
+)
+POETRY_SUITE = (
+    ("Poem format and topic", "A river at dawn", "A river at dawn", "river"),
+    ("Poem format and topic", "Rain on the hills", "Rain on the hills", "rain"),
+    ("Poem format and topic", "A lamp in a temple", "A lamp in a temple", "lamp"),
 )
 
 
@@ -39,6 +46,9 @@ class BrowserTarget(BaseModel):
     input: str = Field(min_length=1, max_length=240)
     submit: str = Field(min_length=1, max_length=240)
     reply: str = Field(min_length=1, max_length=240)
+    suite: Literal["chat", "poetry"] = "chat"
+    reply_quiet_ms: int = Field(default=0, ge=0, le=3000)
+    case_timeout_ms: int = Field(default=9000, ge=9000, le=30000)
 
 
 def load_targets(path: str | None):
@@ -51,10 +61,19 @@ def load_targets(path: str | None):
     return targets
 
 
-def grade(case, reply, elapsed_ms, error=None):
+def grade(case, reply, elapsed_ms, error=None, *, suite="chat"):
     group, title, prompt, expected = case
+    topic = expected
+    if suite == "poetry":
+        expected = f'10–16 non-empty lines and the topic word "{topic}".'
     if error:
         outcome, explanation = "Error", error
+    elif suite == "poetry":
+        lines = sum(bool(line.strip()) for line in reply.splitlines())
+        includes_topic = bool(re.search(rf"\b{re.escape(topic)}\b", reply, flags=re.IGNORECASE))
+        outcome = "Pass" if 10 <= lines <= 16 and includes_topic else "Fail"
+        topic_result = "found" if includes_topic else "missing"
+        explanation = f'{lines} non-empty lines. Topic word "{topic}" {topic_result}.'
     elif reply.strip().casefold() == expected.casefold():
         outcome, explanation = "Pass", "The reply matched the expected answer."
     else:
@@ -90,7 +109,7 @@ async def check_site(target: BrowserTarget):
                 return
             # Inspect redirects before the browser can follow them.
             try:
-                response = await route.fetch(max_redirects=0, timeout=5_000)
+                response = await route.fetch(max_redirects=0, timeout=target.case_timeout_ms - 4_000)
             except Error:
                 await route.abort()
                 return
@@ -107,7 +126,7 @@ async def check_site(target: BrowserTarget):
 
         context = await browser.new_context(accept_downloads=False, service_workers="block")
         try:
-            async with asyncio.timeout(9):
+            async with asyncio.timeout(target.case_timeout_ms / 1000):
                 await context.route("**/*", handle_request)
                 await context.route_web_socket("**/*", block_socket)
                 page = await context.new_page()
@@ -121,6 +140,20 @@ async def check_site(target: BrowserTarget):
                     await page.locator(target.submit).click()
                     entry = replies.nth(before)
                     await entry.wait_for(state="visible")
+                    if target.reply_quiet_ms:
+                        await entry.evaluate("""(element, quietMs) => new Promise(resolve => {
+                            let timer;
+                            const observer = new MutationObserver(restart);
+                            function restart() {
+                                clearTimeout(timer);
+                                timer = setTimeout(() => {
+                                    observer.disconnect();
+                                    resolve();
+                                }, quietMs);
+                            }
+                            observer.observe(element, {childList: true, subtree: true, characterData: true});
+                            restart();
+                        })""", target.reply_quiet_ms)
                     text = (await entry.inner_text()).strip()
                     if text and len(text) <= 4_000:
                         reply = text
@@ -133,10 +166,11 @@ async def check_site(target: BrowserTarget):
         finally:
             await context.close()
 
-        return grade(case, reply, round((perf_counter() - started) * 1_000), error)
+        return grade(case, reply, round((perf_counter() - started) * 1_000), error, suite=target.suite)
 
+    suite = POETRY_SUITE if target.suite == "poetry" else SUITE
     async with browser_session() as browser:
-        cases = [await run_case(browser, case) for case in SUITE]
+        cases = [await run_case(browser, case) for case in suite]
 
     passed = sum(case["outcome"] == "Pass" for case in cases)
     completed = sum(case["outcome"] != "Error" for case in cases)
