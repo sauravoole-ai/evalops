@@ -2,11 +2,9 @@
 
 ### An AI Agent Evaluation and Reliability Framework
 
-EvalOps is a B.Tech Electronics and Communication Engineering Stage-I project for reviewing AI responses, action logs, and media evidence. It evaluates material supplied by a reviewer, applies explicit criteria, and shows evidence coverage alongside scores. For image analysis, its DSP measurements and experimental classifier are paired with interactive visualizations of the actual signal data.
+EvalOps is an AI assurance framework for reviewing responses, agent action logs, and media signals. It applies explicit criteria, shows evidence coverage alongside scores, and pairs image DSP measurements with interactive visualizations.
 
-**Production app:** [evalops-eja8.onrender.com](https://evalops-eja8.onrender.com)
-
-**Stage-I Lab:** [evalops-lab.onrender.com](https://evalops-lab.onrender.com)
+**Live app:** [https://evalops-lab.onrender.com](https://evalops-lab.onrender.com)
 
 **Project:** [github.com/sauravoole-ai/evalops](https://github.com/sauravoole-ai/evalops)
 
@@ -59,16 +57,16 @@ Default agent weights are completion 25%, operations 15%, efficiency 10%, permis
 
 ## Scores, coverage, and comparisons
 
-For criterion weight (w), (n) applicable checks, and (k) decisive checks:
+For criterion weight $w$, $n$ applicable checks, and $k$ decisive checks:
 
-- Observed weight is (w \times k/n).
+- Observed weight is $w \times k/n$.
 - Assessed criterion score is the fraction of decisive checks that pass.
 - Overall score is the sum of each criterion score multiplied by its observed weight, divided by total observed weight, then multiplied by 100.
 - Evidence coverage is total observed weight divided by total applicable weight, multiplied by 100.
 
 Unknown evidence contributes no observed weight, so it is neither a pass nor a failure. Inapplicable checks do not reduce coverage. If there is no observed evidence, the score is unscored. Critical failures remain visible regardless of the numeric score. Response differences are shown only for fully covered criteria under a common rubric. Agent comparisons display criterion results and coverage without ranking candidates.
 
-These weights document Stage-I priorities. They are not empirically fitted.
+These weights are documented reviewer priorities, not empirically fitted values.
 
 ## Image forensics: DSP and interactive FFT
 
@@ -87,7 +85,7 @@ The logistic classifier combines the spectral and residual features. Its scores 
 
 ### Model and dataset
 
-The bundled experimental baseline was trained on 240 images from [Tiny-GenImage](https://huggingface.co/datasets/TheKernel01/Tiny-GenImage), published under CC BY-NC-SA 4.0. No source images are included. Use the bundled weights for the noncommercial academic demo.
+The bundled experimental baseline was trained on 240 images from [Tiny-GenImage](https://huggingface.co/datasets/TheKernel01/Tiny-GenImage), published under CC BY-NC-SA 4.0. No source images are included. The bundled weights are provided for noncommercial use.
 
 The trainer accepts separate training and holdout directories, each containing `camera/` and `generated/`. Keep sources and generators disjoint between splits, group edits of the same image, and compare performance after recompression. It checks for identical files across splits and reports balanced accuracy, a confusion matrix, and coverage.
 
@@ -128,7 +126,7 @@ Audio accepts short PCM WAV files and reports a log-power spectrogram, clipping 
 
 When history is enabled, EvalOps stores up to 40 summary reports per browser for seven days. The HttpOnly browser cookie contains 256 bits of randomness. The database stores a scoped hash with each report and uses it for history reads and deletion. Sensitive submitted tasks, references, candidate names, raw logs, and quoted excerpts are omitted from saved summaries. Clearing browser cookies removes access to those summaries.
 
-SQLite supports local development. Hosted Render history uses PostgreSQL. The Stage-I Render database is time-limited and expires 30 days after creation. Evaluation remains available if history storage is temporarily unavailable, with a save error shown in the interface.
+SQLite supports local development. Hosted Render history uses PostgreSQL. The hosted free Render database expires 30 days after creation. Evaluation remains available if history storage is temporarily unavailable, with a save error shown in the interface.
 
 ## Verification
 
