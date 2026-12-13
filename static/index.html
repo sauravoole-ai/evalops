@@ -4,16 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0d1114">
+  <link rel="icon" type="image/png" sizes="64x64" href="/static/evalops-icon.png">
   <title>EvalOps — An AI Agent Evaluation and Reliability Framework</title>
-  <link rel="stylesheet" href="/static/styles.css?v=workspace-2">
-  <script src="/static/app.js?v=workspace-2" defer></script>
+  <link rel="stylesheet" href="/static/styles.css?v=evidence-11">
+  <script src="/static/app.js?v=evidence-11" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="mast">
     <div class="mast-inner">
       <a class="brand" href="/">
-        <span class="mark" aria-hidden="true">◈</span><span>EvalOps</span>
+        <img class="mark brand-icon" src="/static/evalops-icon.png" alt="" width="34" height="34"><span>EvalOps</span>
       </a>
       <nav class="top-nav" aria-label="Main navigation">
         <a href="/" data-panel="home" aria-current="page">Home</a>
@@ -99,7 +100,7 @@
           <details class="form-details">
             <summary>Reference and rubric <span class="optional">Optional</span></summary>
             <label>Reference material <span class="optional">Optional</span><textarea name="reference" rows="3" maxlength="10000" placeholder="Paste trusted facts or the passages used to check the answer."></textarea></label>
-            <p>Each check states what evidence to look for. Concept checks use word overlap and may miss paraphrases.</p>
+            <p>Each check states what evidence to look for. Concept checks look for words in the same order and may miss paraphrases.</p>
             <div id="rubric-rules"></div>
             <button class="text-button" id="add-rule" type="button">+ Add rubric check</button>
           </details>

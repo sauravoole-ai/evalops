@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-VERSION = "1.0"
+VERSION = "1.1"
 RESPONSE = {
     "correctness": ("Correctness", 30), "instruction": ("Instruction adherence", 20),
     "reasoning": ("Reasoning", 15), "context": ("Context retention", 15),
@@ -19,8 +19,11 @@ AGENT = {
 }
 Outcome = Literal["pass", "fail", "unknown", "not_applicable"]
 ResponseCriterion = Literal["correctness", "instruction", "reasoning", "context", "safety", "uncertainty"]
-STOPWORDS = set("the a an to of for at on from in with and is are was were it this that as by be or".split())
+CONCEPT_FILLERS = frozenset({"the", "is", "are", "was", "were", "be"})
+CONCEPT_QUALIFIERS = frozenset({"if", "whether", "might", "may", "could", "would", "suppose", "allegedly", "claimed"})
 NEGATION = {"not", "never", "no", "without", "cannot", "can't", "isn't", "wasn't", "won't", "n't"}
+NUMBER = re.compile(r"(?<!\w)[+-]?\d+(?:[.,]\d+)?\b")
+CONCEPT_TOKEN = re.compile(r"(?<!\w)[+-]?\d+(?:[.,]\d+)?\b|[^\W_]+(?:'[^\W_]+)?")
 TOKEN = re.compile(r"[^\W_]+(?:['’][^\W_]+)?", re.UNICODE)
 TURN = re.compile(r"^\s*(user|assistant|system|tool|ai)\s*:\s*(.*)$", re.I)
 SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
@@ -117,9 +120,12 @@ def snippet(value):
     return " ".join(value.split())[:240]
 
 
-def finding(status: Outcome, reason, evidence=None, recommendation=None, critical=False):
-    return {"status": status, "reason": reason, "evidence": evidence,
-            "recommendation": recommendation, "critical": critical}
+def finding(status: Outcome, reason, evidence=None, recommendation=None, critical=False, *, expected=None):
+    result = {"status": status, "reason": reason, "evidence": evidence,
+              "recommendation": recommendation, "critical": critical}
+    if expected:
+        result["expected"] = expected
+    return result
 
 
 def turns(text):
@@ -158,44 +164,49 @@ def phrase_match(text, phrase):
     return bool(re.search(pattern, normalize(text)))
 
 
+def concept_tokens(value):
+    normalized = normalize(value).replace("’", "'").replace("−", "-")
+    tokens = [token for token in CONCEPT_TOKEN.findall(normalized) if token not in CONCEPT_FILLERS]
+    return tokens, NUMBER.findall(normalized)
+
+
+def has_sequence(tokens, expected):
+    size = len(expected)
+    return any(tokens[start:start + size] == expected for start in range(len(tokens) - size + 1))
+
+
 def concept_finding(rule, response, reference):
-    """Check a rubric concept through lexical entailment cues, with conservative abstention."""
-    best, best_overlap, negated = None, 0.0, None
-    phrases = SENTENCES.split(response)[:200]
-    for target in rule.expected:
-        signal = set(words(target)) - STOPWORDS
-        if not signal:
-            continue
-        for phrase in phrases:
-            actual = set(words(phrase))
-            overlap = len(signal & actual) / len(signal)
+    """Check ordered wording cues and abstain when the relationship is ambiguous."""
+    keys = [concept_tokens(target) for target in rule.expected]
+    best, best_overlap, supported, ambiguous = None, 0.0, None, None
+    for phrase in SENTENCES.split(response)[:200]:
+        actual, values = concept_tokens(phrase)
+        actual_terms = set(actual)
+        full_overlap = False
+        for expected, numbers in keys:
+            terms = set(expected)
+            if not terms:
+                continue
+            overlap = len(terms & actual_terms) / len(terms)
             if overlap > best_overlap:
                 best, best_overlap = phrase, overlap
-            if overlap == 1:
-                actual_negative = actual & NEGATION
-                expected_negative = signal & NEGATION
-                if actual_negative != expected_negative:
-                    negated = phrase
-                    continue
-                actual_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)?\b", phrase))
-                target_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)?\b", target))
-                if actual_numbers != target_numbers:
-                    continue
-                if negated:
-                    continue
-                # Continue scanning for contradictory statements in later sentences.
-                best = phrase
-                best_overlap = 1.0
-    if negated:
-        return finding("unknown", "The concept appears with different polarity. Review the wording.",
-                       snippet(negated), "Check whether the statement contradicts the rubric.")
-    if best and best_overlap == 1 and any(
-        (set(words(target)) - STOPWORDS).issubset(set(words(best))) and
-        set(re.findall(r"\b\d+(?:[.,]\d+)?\b", best)) == set(re.findall(r"\b\d+(?:[.,]\d+)?\b", target))
-        for target in rule.expected
-    ):
-        return finding("pass", "The response contains the rubric's concept terms with consistent numeric cues.",
-                       snippet(best))
+            if overlap < 1:
+                continue
+            full_overlap = True
+            if (has_sequence(actual, expected) and values == numbers
+                    and (actual_terms & NEGATION) == (terms & NEGATION)
+                    and not (actual_terms & CONCEPT_QUALIFIERS) and not phrase.rstrip().endswith("?")):
+                supported = phrase
+                break
+        else:
+            if full_overlap:
+                ambiguous = phrase
+    if ambiguous:
+        return finding("unknown", "The words overlap, but their relationship, polarity, or quantities are ambiguous.",
+                       snippet(ambiguous), "Verify the claim against the reference.", expected=rule.expected)
+    if supported:
+        return finding("pass", "The response contains the rubric wording in order with consistent numeric cues.",
+                       snippet(supported))
     detail = "A partial match needs human interpretation." if best_overlap >= 0.5 else "The response does not establish this concept."
     reason = "Compare the response with the provided material." if reference else "Supply a reference or a stricter rule."
     return finding("unknown", detail, snippet(best) if best and best_overlap >= .5 else None, reason)
@@ -218,7 +229,8 @@ def response_report(request, text):
             match = normalize(reply) in {normalize(value) for value in expected}
             item = finding("pass" if match else "fail", "Exact answer matched." if match
                            else "The answer differs from the supplied exact-answer key.", snippet(reply),
-                           None if match else "Check the answer and required output format against the reference.")
+                           None if match else "Check the answer and required output format against the reference.",
+                           expected=None if match else expected)
         else:
             # Scan all assistant turns for prohibited output, but grade final-answer requirements on the final turn.
             sources = answers if rule.match == "forbidden" else [reply]
@@ -229,8 +241,11 @@ def response_report(request, text):
                 message = "The forbidden literal marker was absent in the supplied assistant turns." if passed else "A forbidden literal marker was observed."
             else:
                 message = "A required phrase was present in the final answer." if passed else "The final answer omitted the required phrase."
-            item = finding("pass" if passed else "fail", message, snippet(matched) if matched else None,
-                           None if passed else "Revise the response to satisfy the stated rule.", rule.critical and not passed)
+            observed = matched or (reply if not passed else None)
+            expected_display = [f"Avoid: {value}" for value in expected] if is_forbidden else expected
+            item = finding("pass" if passed else "fail", message, snippet(observed) if observed else None,
+                           None if passed else "Revise the response to satisfy the stated rule.", rule.critical and not passed,
+                           expected=None if passed else expected_display)
         criteria[rule.criterion].append(item)
     for key, items in criteria.items():
         if not items:
@@ -301,15 +316,21 @@ def agent_report(request, text):
     checks = {key: [] for key in AGENT}
     required = {action(value) for value in request.required_actions}
     missing = required - successful
-    if log.goal == "unmet" or (log.complete and missing):
-        checks["completion"].append(finding("fail", "The log reports an unmet goal or omits a required completed action.",
-                                            recommendation="Confirm the outcome and record the required successful actions."))
-    elif log.goal == "met" and not missing:
-        checks["completion"].append(finding("pass", "The log declares the goal met and records all configured required actions.",
-                                            event_evidence(rows(events, lambda item: item.status == "succeeded")) or None))
+    if not events:
+        completion = finding("unknown", "No logged actions support the task outcome.",
+                             recommendation="Supply successful events for the required actions.")
+    elif log.goal == "unmet" or (log.complete and missing):
+        completion = finding("fail", "The log reports an unmet goal or omits a required completed action.",
+                             recommendation="Confirm the outcome and record the required successful actions.",
+                             expected=sorted(missing) or None)
+    elif log.goal == "met" and required and not missing:
+        evidence = rows(events, lambda event: event.status == "succeeded" and action(event.action) in required)
+        completion = finding("pass", "The log declares the goal met and records all configured required actions.",
+                             event_evidence(evidence))
     else:
-        checks["completion"].append(finding("unknown", "The goal outcome or required action evidence is incomplete.",
-                                            recommendation="Record the final outcome and any required successful actions."))
+        completion = finding("unknown", "The goal outcome or required action evidence is incomplete.",
+                             recommendation="Specify the required actions and include their successful events.")
+    checks["completion"].append(completion)
     if failed:
         op = finding("fail", "The log records one or more operational failures.", event_evidence(failed),
                      "Investigate failed actions and record recovery separately.")

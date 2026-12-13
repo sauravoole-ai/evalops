@@ -31,6 +31,10 @@ def digest(token):
     return hashlib.sha256(token.encode("ascii")).hexdigest()
 
 
+def redact_finding(item):
+    return {**{key: value for key, value in item.items() if key not in {"evidence", "expected"}}, "evidence": None}
+
+
 def summary(report):
     """Persist scoring facts without candidate names, excerpts, or raw inputs."""
     result = {**report, "results": []}
@@ -39,7 +43,7 @@ def summary(report):
         stored["name"] = f"Candidate {index}"
         stored["risk_leads"] = len(entry.get("suspected_risks", []))
         stored["criteria"] = [
-            {**criterion, "findings": [{**item, "evidence": None} for item in criterion["findings"]]}
+            {**criterion, "findings": [redact_finding(item) for item in criterion["findings"]]}
             for criterion in entry["criteria"]
         ]
         result["results"].append(stored)

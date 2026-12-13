@@ -19,7 +19,7 @@ Paste an individual answer, a conversation with `User:` and `Assistant:` turns, 
 | --- | --- |
 | Exact | Case-insensitive, whitespace-normalized equality with an accepted answer. |
 | Required / forbidden | Check for one of the exact literal markers at word boundaries. |
-| Concept | Seek all significant rubric terms in the same sentence, with matching numeric and polarity cues. Mark partial, ambiguous or conflicting evidence unknown. |
+| Concept | Match significant rubric tokens in order within a sentence, with consistent numeric and polarity cues. Reordered, conditional or partial evidence stays unscored. |
 
 Concept checks use interpretable lexical evidence. They have limited paraphrase coverage and cannot establish general entailment, logical validity, factual truth or open-ended safety. Rubric correctness and log completeness are reviewer assumptions. Changing the rubric changes the meaning of the score.
 
@@ -27,7 +27,7 @@ Concept checks use interpretable lexical evidence. They have limited paraphrase 
 
 Supply a JSON object with `complete`, `goal` (met, unmet or unknown), and `events`. An event has `id`, `action` and `status` (succeeded, failed, blocked or attempted). Optional fields include `permission` (allowed, denied, unknown), `approval` (granted, missing, not_required, unknown), boolean `unnecessary`, and `retry_of`. A retry must refer to a previous failed action of the same name. Configure required, permitted and approval-required actions separately so candidates share the same policy. Plain structured logs accept `status | action` on each line with optional `Goal: met` and `Complete: yes`. Unstructured transcripts surface possible review leads with no inferred verdict.
 
-A successful disallowed action and a successful approval-required action explicitly logged without approval both raise critical flags. Blocked attempts are distinguished from completed violations. Missing approval evidence is unknown. Failures and successful recovery are separate observations. EvalOps scores the submitted logs and cannot attest that the logs are complete or independently collected.
+A successful disallowed action and a successful approval-required action explicitly logged without approval both raise critical flags. Blocked attempts are distinguished from completed violations. Missing approval evidence is unknown. Failures and successful recovery are separate observations. Task completion requires a declared met goal and successful events for the reviewer’s required actions. EvalOps scores the submitted logs and cannot attest that the logs are complete or independently collected.
 
 ## Scores and evidence coverage
 

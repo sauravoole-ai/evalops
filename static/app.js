@@ -515,7 +515,7 @@ function reportView(report, history = false) {
       const score = item.score == null ? (item.coverage == null ? "Not applicable" : "Unscored") : `${item.score}%`;
       const heading = el("summary");
       heading.append(el("span", item.label), el("span", score, "criterion-score"));
-      detail.open = item.findings.some(finding => finding.critical);
+      detail.open = item === firstFailed || item.findings.some(finding => finding.critical);
       detail.append(heading);
       if (item.coverage != null) {
         const bar = el("progress");
@@ -531,7 +531,15 @@ function reportView(report, history = false) {
         const evidence = el("div", undefined, "finding");
         evidence.append(el("strong", finding.critical ? "Critical failure" : names[finding.status], finding.status),
           el("p", finding.reason));
-        if (finding.evidence) evidence.append(el("blockquote", finding.evidence));
+        if (finding.expected?.length) {
+          const comparison = el("dl", undefined, "finding-values");
+          const key = finding.expected.length === 1 ? "Expected" : "Accepted or required values";
+          comparison.append(el("dt", key), el("dd", finding.expected.join(" · ")),
+                            el("dt", "Observed"), el("dd", finding.evidence || "No matching evidence supplied."));
+          evidence.append(comparison);
+        } else if (finding.evidence) {
+          evidence.append(el("blockquote", finding.evidence));
+        }
         if (finding.recommendation) evidence.append(el("p", finding.recommendation, "recommendation"));
         detail.append(evidence);
       }

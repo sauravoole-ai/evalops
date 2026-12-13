@@ -253,3 +253,9 @@ footer { border-top: 1px solid var(--line); padding-block: 19px 26px; color: var
   .top-nav a { padding-inline: 8px; font-size: .78rem; }
   .top-nav span { display: none; }
 }
+
+
+.brand-icon { display: block; padding: 0; border: 0; background: transparent; }
+.finding-values { display: grid; grid-template-columns: minmax(62px, auto) minmax(0, 1fr); gap: 5px 12px; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.finding-values dt { font-weight: 650; }
+.finding-values dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }

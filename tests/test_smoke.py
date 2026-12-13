@@ -17,7 +17,7 @@ PAYLOAD = {
     "reference": "Private reference marker",
     "candidates": [{"name": "Private candidate label", "text": "Private input marker"},
                    {"name": "Other", "text": "42"}],
-    "rules": [{"criterion": "correctness", "match": "exact", "expected": ["42"]}],
+    "rules": [{"criterion": "correctness", "match": "exact", "expected": ["42", "Private expected marker"]}],
 }
 
 
@@ -49,6 +49,7 @@ class WorkspaceTest(unittest.TestCase):
             self.assertTrue(report_id)
             self.assertEqual(len(report.json()["report"]["results"]), 2)
             self.assertIn("Private input marker", report.text)
+            self.assertIn("Private expected marker", report.text)
             cookies = first.cookies
             with TestClient(app.app, base_url=app.ORIGIN, headers={"Origin": app.ORIGIN}) as second:
                 second.get("/")

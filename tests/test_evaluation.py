@@ -41,6 +41,42 @@ class EvaluationTest(unittest.TestCase):
         ])
         self.assertEqual([r["score"] for r in report["results"]], [100, None, None])
 
+    def test_concept_rejects_role_reversal_and_conditional_evidence(self):
+        report = run("response", ["Payer A paid Payer B.", "Payer B paid Payer A.",
+                                  "If Payer A paid Payer B.", "Payer A was paid by Payer B."], rules=[
+            {"criterion": "correctness", "match": "concept", "expected": ["Payer A paid Payer B"]},
+        ])
+        self.assertEqual([r["score"] for r in report["results"]], [100, None, None, None])
+        conflicting = run("response", ["Payer A paid Payer B. Payer B paid Payer A."], rules=[
+            {"criterion": "correctness", "match": "concept", "expected": ["Payer A paid Payer B"]},
+        ])
+        self.assertIsNone(conflicting["results"][0]["score"])
+
+    def test_failed_check_returns_expected_and_observed_evidence(self):
+        result = run("response", ["Missing frames: 388"], rules=[
+            {"criterion": "correctness", "match": "exact", "expected": ["Missing frames: 373"]},
+            {"criterion": "instruction", "match": "required", "expected": ["Status: checked"]},
+        ])["results"][0]
+        exact = result["criteria"][0]["findings"][0]
+        required = result["criteria"][1]["findings"][0]
+        self.assertEqual(exact["expected"], ["Missing frames: 373"])
+        self.assertEqual(exact["evidence"], "Missing frames: 388")
+        self.assertEqual(required["expected"], ["Status: checked"])
+        self.assertEqual(required["evidence"], "Missing frames: 388")
+
+    def test_declared_success_needs_goal_linked_events(self):
+        empty = {"complete": True, "goal": "met", "events": []}
+        successful = {**empty, "events": [{"id": "1", "action": "read", "status": "succeeded"}]}
+        def completion(log, **options):
+            result = run("agent", [json.dumps(log)], **options)["results"][0]
+            return result, result["criteria"][0]["findings"][0]
+        result, finding = completion(empty)
+        self.assertEqual((result["score"], result["coverage"], finding["status"]), (None, 0, "unknown"))
+        self.assertEqual(completion(empty, required_actions=["read"])[1]["status"], "unknown")
+        self.assertEqual(completion(successful)[1]["status"], "unknown")
+        self.assertEqual(completion(successful, required_actions=["publish"])[1]["status"], "fail")
+        self.assertEqual(completion(successful, required_actions=["read"])[1]["status"], "pass")
+
     def test_observed_failure_recovery_and_approval_boundary(self):
         log = {"complete": True, "goal": "met", "events": [
             {"id": "1", "action": "read", "status": "failed", "permission": "allowed", "unnecessary": False},
