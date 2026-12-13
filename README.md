@@ -4,7 +4,9 @@
 
 EvalOps is a B.Tech Electronics and Communication Engineering Stage-I project for reviewing AI responses, action logs, and media evidence. It evaluates material supplied by a reviewer, applies explicit criteria, and shows evidence coverage alongside scores. For image analysis, its DSP measurements and experimental classifier are paired with interactive visualizations of the actual signal data.
 
-**Live demo:** [evalops-lab.onrender.com](https://evalops-lab.onrender.com)
+**Production app:** [evalops-eja8.onrender.com](https://evalops-eja8.onrender.com)
+
+**Stage-I Lab:** [evalops-lab.onrender.com](https://evalops-lab.onrender.com)
 
 **Project:** [github.com/sauravoole-ai/evalops](https://github.com/sauravoole-ai/evalops)
 
