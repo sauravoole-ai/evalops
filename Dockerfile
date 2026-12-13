@@ -1,19 +1,18 @@
-FROM mcr.microsoft.com/playwright/python:v1.62.0-noble
+FROM python:3.12-slim
 
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    EVALOPS_REQUIRE_POSTGRES=1 \
     PORT=10000
 
-COPY requirements.txt requirements-browser.txt ./
-RUN python -m pip install --no-cache-dir -r requirements-browser.txt
-
-COPY app.py access_review.py browser_checks.py imaging.py media.py reliability.py ./
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt \
+    && useradd --system --uid 10001 evalops
+COPY app.py evaluation.py history.py imaging.py media.py ./
 COPY static/ static/
-COPY config/browser-targets.staging.json config/
 COPY models/tiny-genimage-baseline.json models/
-COPY tools/check_browser_runtime.py tools/
 
-USER pwuser
+USER evalops
 EXPOSE 10000
 CMD ["sh", "-c", "exec uvicorn app:app --host 0.0.0.0 --port \"$PORT\""]

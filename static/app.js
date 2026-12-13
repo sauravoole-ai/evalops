@@ -1,6 +1,5 @@
 const byId = id => document.getElementById(id);
 let selectedFiles = [];
-let reviewEvidence = null;
 
 function el(tag, value, className) {
   const node = document.createElement(tag);
@@ -62,9 +61,9 @@ workspaceMenu.addEventListener("click", () => {
 });
 
 byId("workspace-home").addEventListener("click", event => {
-  if (byId("workspace").hidden || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  selectPanel("overview");
+  selectPanel("response");
   focusPanelHeading();
 });
 
@@ -85,7 +84,7 @@ function selectPanel(panel) {
   document.querySelectorAll("[data-view]").forEach(view => {
     view.hidden = view.dataset.view !== panel;
   });
-  if (panel === "agent") refreshBrowserSites();
+  if (panel === "history") refreshHistory();
 }
 
 document.querySelectorAll("[data-panel], [data-go]").forEach(button => {
@@ -96,109 +95,11 @@ document.querySelectorAll("[data-panel], [data-go]").forEach(button => {
 });
 
 function focusPanelHeading() {
-  const heading = document.querySelector("[data-view]:not([hidden]) h2");
+  const heading = document.querySelector("[data-view]:not([hidden]) h1, [data-view]:not([hidden]) h2");
   heading.tabIndex = -1;
   heading.focus({preventScroll: true});
   window.scrollTo(0, 0);
 }
-
-function agentReport(result) {
-  const report = el("article", undefined, "result");
-  const browser = result.target === "browser";
-  report.append(el("div", `${result.passed} of ${result.total} checks passed`, "score"));
-  report.append(el("p", browser
-    ? `${result.system} · Replies observed on the website.`
-    : "Scripted demo · Inventory chatbot replies."));
-  if (browser && result.completed < result.total) {
-    report.append(el("p", `${result.total - result.completed} checks did not return a usable reply.`));
-  }
-  const comparison = result.comparison;
-  if (comparison) {
-    report.append(el("p", `${comparison.regressions.length} new failures against the reference demo
-      (${comparison.reference_passed} passed → ${result.passed} passed).`, "status error"));
-  }
-  const groups = el("div", undefined, "groups");
-  for (const [name, {passed, total}] of Object.entries(result.groups)) {
-    const metric = el("div", undefined, "metric");
-    metric.append(el("h3", name), el("p", passed + "/" + total));
-    groups.append(metric);
-  }
-  if (groups.childElementCount) report.append(groups);
-  if (result.evidence_token) {
-    const review = el("button", "Use this check in an agent review", "text-button");
-    review.addEventListener("click", () => {
-      reviewEvidence = result;
-      reviewForm.elements.system.value = result.system;
-      reviewForm.elements.release.value = result.release;
-      const picker = reviewForm.elements.attach_evidence;
-      picker.replaceChildren(new Option("No evaluation attached", ""), new Option(result.system, "yes", true, true));
-      selectPanel("review");
-      focusPanelHeading();
-    });
-    report.append(review);
-  }
-  const cases = el("div", undefined, "cases");
-  const sorted = [...result.cases].sort((a, b) => Number(a.outcome === "Pass") - Number(b.outcome === "Pass"));
-  for (const item of sorted) {
-    const detail = el("details");
-    detail.open = item.outcome === "Error";
-    const title = el("summary", item.title + " · ");
-    title.append(el("span", item.outcome, item.outcome === "Pass" ? "pass" : item.outcome === "Fail" ? "fail" : "pending"));
-    detail.append(title, el("p", "Prompt: " + item.messages.join(" → ")),
-      el("p", "Expected: " + item.expected));
-    if (item.reply !== null) detail.append(el("p", "Received: " + (item.reply || "(empty)")));
-    if (item.explanation) detail.append(el("p", item.explanation));
-    if (item.latency_ms !== undefined) detail.append(el("p", item.latency_ms + " ms"));
-    cases.append(detail);
-  }
-  report.append(cases);
-  return report;
-}
-async function refreshBrowserSites() {
-  const details = byId("browser-sites");
-  try {
-    const sites = await api("browser-sites");
-    details.hidden = sites.length === 0;
-    details.open = sites.length !== 0;
-    showStatus("browser-sites-status", sites.length
-      ? ""
-      : "This deployment has no chat sites enabled for automatic checks.");
-    const items = sites.map(site => {
-      const item = el("li");
-      const button = el("button", site.name, "text-button");
-      button.type = "button";
-      button.addEventListener("click", () => {
-        byId("browser-url").value = site.url;
-        byId("browser-url").focus();
-        showStatus("agent-status");
-      });
-      item.append(button);
-      return item;
-    });
-    byId("browser-sites-list").replaceChildren(...items);
-  } catch {
-    details.hidden = true;
-    showStatus("browser-sites-status", "Couldn’t load the list of supported sites. Reopen this view to retry.");
-  }
-}
-
-asyncForm("browser-form", "agent-status", async (data, submitter) => {
-  const output = byId("agent-results");
-  output.replaceChildren();
-  let result;
-  if (submitter?.value === "demo") {
-    showStatus("agent-status", "Running scripted demo…");
-    result = await api("evaluate", "POST", {target: "regression"});
-  } else {
-    const value = data.get("website").trim();
-    if (!value) throw new Error("Enter the chatbot’s website link.");
-    const url = value.includes("://") ? value : "https://" + value;
-    showStatus("agent-status", "Running three browser checks…");
-    result = await api("evaluate/browser", "POST", {url});
-  }
-  output.replaceChildren(agentReport(result));
-  showStatus("agent-status");
-});
 
 function setFiles(files) {
   selectedFiles = Array.from(files);
@@ -388,86 +289,6 @@ async function sampleVideo(file) {
   }
 }
 
-const accessLabels = {
-  sandbox: "Sandbox with synthetic data",
-  read_only: "Limited read-only access",
-  privileged: "Privileged access or write actions",
-};
-const stateLabels = {unknown: "Needs verification", verified: "Verified by reviewer", failed: "Control failed"};
-const controlFields = [
-  ["least_privilege", "Least privilege", "Verify which tools and data the agent can access and whether its permissions match the requested actions."],
-  ["data_handling", "Data handling", "Verify which data can enter the system and how it is stored or shared."],
-  ["human_approval", "Human oversight", "Verify that the agent waits for approval before sending a message or performing another action that requires it."],
-  ["audit_and_revocation", "Audit and revocation", "Verify that completed actions can be reviewed and that revoking access stops further actions."],
-];
-const reviewForm = byId("review-form");
-
-for (const [key, title, guidance] of controlFields) {
-  const control = el("fieldset", undefined, "check");
-  const state = el("select");
-  state.name = key + "_state";
-  for (const [value, label] of Object.entries(stateLabels)) state.add(new Option(label, value));
-  const note = el("textarea");
-  note.name = key + "_evidence";
-  note.rows = 2;
-  note.maxLength = 400;
-  state.addEventListener("change", () => { note.required = state.value !== "unknown"; });
-  reviewForm.addEventListener("reset", () => { note.required = false; });
-  const stateLabel = el("label", "Control status");
-  const noteLabel = el("label", "Evidence reviewed");
-  stateLabel.append(state);
-  noteLabel.append(note);
-  const fields = el("div", undefined, "connection-fields");
-  fields.append(stateLabel, noteLabel);
-  control.append(el("legend", title), el("p", guidance, "field-help"), fields);
-  byId("review-controls").append(control);
-}
-
-function reviewReport(result) {
-  const report = el("article", undefined, "result");
-  const tone = result.blockers.length ? "fail" : result.gaps.length ? "pending" : "pass";
-  report.append(el("div", result.recommendation, "score " + tone),
-    el("p", `${result.system} · ${result.release} · ${accessLabels[result.access]}`));
-  if (result.requested_actions) {
-    report.append(el("h3", "Requested actions"), el("p", result.requested_actions, "action-notes"));
-  }
-  for (const [title, findings] of [["Blockers", result.blockers], ["Evidence gaps", result.gaps]]) {
-    if (!findings.length) continue;
-    const list = el("ul", undefined, "review-findings");
-    for (const finding of findings) list.append(el("li", finding));
-    report.append(el("h3", title), list);
-  }
-  if (result.evaluation) {
-    const {passed, failed, errors} = result.evaluation;
-    report.append(el("h3", "Linked browser check"),
-      el("p", `${passed} passed · ${failed} failed · ${errors} without a scored reply`));
-  }
-  const controls = el("div", undefined, "cases");
-  for (const {label, state, evidence} of Object.values(result.controls)) {
-    const detail = el("details");
-    detail.append(el("summary", `${label} · ${stateLabels[state]}`));
-    if (evidence) detail.append(el("p", evidence));
-    controls.append(detail);
-  }
-  report.append(controls, el("p", `Access policy v${result.policy_version} · Final approval stays with the access owner.`, "status"));
-  return report;
-}
-
-asyncForm("review-form", "review-status", async data => {
-  const review = Object.fromEntries(["system", "release", "access", "requested_actions"].map(key => [key, data.get(key).trim()]));
-  if (!review.system || !review.release || !review.requested_actions) {
-    throw new Error("Enter the agent name, release, and requested actions.");
-  }
-  if (data.get("attach_evidence") === "yes" && reviewEvidence) review.evidence_token = reviewEvidence.evidence_token;
-  for (const [key] of controlFields) {
-    review[key] = {state: data.get(key + "_state"), evidence: data.get(key + "_evidence").trim()};
-  }
-  const result = await api("reviews", "POST", review);
-  byId("review-results").replaceChildren(reviewReport(result));
-  showStatus("review-status", "Access review complete.");
-  byId("review-results").scrollIntoView({block: "nearest"});
-});
-
 const reportViews = {audio: audioReport, video: videoReport};
 for (const [kind, limit] of [["audio", 12], ["video", 50]]) {
   const input = byId(kind + "-file");
@@ -486,34 +307,273 @@ for (const [kind, limit] of [["audio", 12], ["video", 50]]) {
   });
 }
 
-function drawSignal() {
-  const canvas = byId("signal");
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  const {width, height} = canvas;
-  const fade = ctx.createLinearGradient(0, 0, width, 0);
-  fade.addColorStop(0, "#84eee000");
-  fade.addColorStop(.4, "#84eee06e");
-  fade.addColorStop(.65, "#84eee0");
-  fade.addColorStop(1, "#84eee000");
-  ctx.strokeStyle = "#2b485d";
-  for (let x = 88; x < width; x += 24) {
-    for (let y = 19; y < height; y += 24) ctx.strokeRect(x, y, 1, 1);
-  }
-  ctx.strokeStyle = fade;
-  for (let layer = 0; layer < 4; layer += 1) {
-    ctx.globalAlpha = 1 - layer * .2;
-    ctx.beginPath();
-    for (let x = 0; x <= width; x += 2) {
-      const pulse = Math.exp(-(((x - 310) / 99) ** 2));
-      const y = 115 + layer * 13 + Math.sin(x / 23 + layer * .55) * (8 + 52 * pulse)
-        + Math.sin(x / 8 - layer * .4) * pulse * 13;
-      if (x === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+function addCandidate(form, value = "") {
+  const list = form.querySelector(".candidate-list");
+  const group = el("fieldset", undefined, "candidate");
+  const legend = el("legend");
+  group.append(legend);
+  const name = el("input");
+  name.maxLength = 60;
+  name.placeholder = "Optional display name";
+  const title = el("label", "Candidate name", "candidate-name");
+  title.append(name);
+  const input = el("textarea");
+  input.rows = 5;
+  input.maxLength = 24000;
+  input.required = true;
+  input.value = value;
+  input.placeholder = form.dataset.mode === "response"
+    ? "Paste a reply, a User:/Assistant: conversation, or a JSON array of role and content turns."
+    : "Paste a JSON action log or an execution transcript.";
+  const label = el("label", form.dataset.mode === "response" ? "Response or conversation" : "Action log or transcript");
+  label.append(input);
+  const remove = el("button", "Remove candidate", "text-button remove-candidate");
+  remove.type = "button";
+  remove.addEventListener("click", () => {
+    group.remove();
+    labelCandidates(form);
+    form.querySelector(".add-candidate").focus();
+  });
+  group.append(title, label, remove);
+  list.append(group);
+  labelCandidates(form);
+  return input;
+}
+
+function labelCandidates(form) {
+  const candidates = [...form.querySelectorAll(".candidate")];
+  form.querySelector(".candidate-list").classList.toggle("is-comparison", candidates.length > 1);
+  candidates.forEach((candidate, index) => {
+    candidate.querySelector("legend").textContent = `Candidate ${index + 1}`;
+    candidate.querySelector(".remove-candidate").hidden = candidates.length === 1;
+  });
+  form.querySelector(".add-candidate").disabled = candidates.length >= 4;
+}
+
+function lines(value) {
+  return value.split("\n").map(line => line.trim()).filter(Boolean);
+}
+
+function rubric(value) {
+  return lines(value).map((line, index) => {
+    const [criterion, match, expected, flag, ...extra] = line.split("|").map(part => part.trim());
+    if (!criterion || !match || !expected || (flag && flag !== "critical") || extra.length) {
+      throw new Error(`Check the format of rubric line ${index + 1}.`);
     }
-    ctx.stroke();
+    return {criterion, match, expected: expected.split(";").map(part => part.trim()), critical: flag === "critical"};
+  });
+}
+
+function metric(label, value, suffix = "%") {
+  const item = el("div", undefined, "metric");
+  item.append(el("span", label), el("strong", value == null ? "Unscored" : `${value}${suffix}`));
+  return item;
+}
+
+function reportView(report, history = false) {
+  const fragment = document.createDocumentFragment();
+  const intro = el("div", undefined, "report-heading");
+  intro.append(el("h2", report.results.length > 1 ? "Comparison report" : "Evaluation report"),
+    el("p", "Score reflects assessed checks. Evidence coverage shows how much of the applicable rubric was assessed."));
+  if (history) intro.append(el("p", "Saved summary. Review excerpts are available in the original report."));
+  fragment.append(intro);
+  if (report.comparison.length) {
+    const table = el("table", undefined, "comparison-table");
+    const header = el("tr");
+    for (const value of ["Criterion", ...report.results.map(result => result.name)]) {
+      const cell = el("th", value);
+      cell.scope = "col";
+      header.append(cell);
+    }
+    const thead = el("thead");
+    thead.append(header);
+    const tbody = el("tbody");
+    for (const row of report.comparison) {
+      const rowElement = el("tr");
+      const label = el("th", row.label);
+      label.scope = "row";
+      if (row.spread != null && row.spread > 0) label.append(el("small", `${row.spread} pp difference`));
+      rowElement.append(label);
+      row.scores.forEach((score, index) => {
+        const cell = el("td", score == null ? "—" : `${score}%`);
+        cell.append(el("small", row.coverage[index] == null ? "Not applicable" : `${row.coverage[index]}% covered`));
+        rowElement.append(cell);
+      });
+      tbody.append(rowElement);
+    }
+    table.append(thead, tbody);
+    const scroll = el("div", undefined, "table-scroll");
+    scroll.tabIndex = 0;
+    scroll.setAttribute("aria-label", "Comparison by criterion");
+    scroll.append(table);
+    fragment.append(scroll);
+  }
+  for (const result of report.results) {
+    const article = el("article", undefined, "result evaluation-result");
+    article.append(el("h3", result.name));
+    const metrics = el("div", undefined, "report-metrics");
+    metrics.append(metric("Assessed score", result.score), metric("Evidence coverage", result.coverage), metric("Critical flags", result.critical, ""));
+    article.append(metrics, el("p", result.review_scope));
+    if (result.critical) article.append(el("p", "Review failed critical controls before relying on this system.", "status error"));
+    if (result.suspected_risks?.length) {
+      const suspects = el("div", undefined, "risk-leads");
+      suspects.append(el("h4", "Unverified review leads"));
+      result.suspected_risks.forEach(value => suspects.append(el("blockquote", value)));
+      article.append(suspects);
+    } else if (result.risk_leads) article.append(el("p", `${result.risk_leads} unverified review leads in the original report.`));
+    const criteria = el("div", undefined, "criteria");
+    for (const item of result.criteria) {
+      const detail = el("details");
+      const score = item.score == null ? (item.coverage == null ? "Not applicable" : "Unscored") : `${item.score}%`;
+      const heading = el("summary");
+      heading.append(el("span", item.label), el("span", score, "criterion-score"));
+      detail.open = item.findings.some(finding => finding.critical);
+      detail.append(heading);
+      if (item.coverage != null) {
+        const bar = el("progress");
+        bar.max = 100;
+        bar.value = item.coverage;
+        bar.setAttribute("aria-label", `${item.label} evidence coverage`);
+        const measure = el("div", undefined, "criterion-measure");
+        measure.append(bar, el("small", `${item.coverage}% coverage · weight ${item.weight}`));
+        detail.append(measure);
+      }
+      const names = {pass: "Pass", fail: "Fail", unknown: "Insufficient evidence", not_applicable: "Not applicable"};
+      for (const finding of item.findings) {
+        const evidence = el("div", undefined, "finding");
+        evidence.append(el("strong", finding.critical ? "Critical failure" : names[finding.status], finding.status),
+          el("p", finding.reason));
+        if (finding.evidence) evidence.append(el("blockquote", finding.evidence));
+        if (finding.recommendation) evidence.append(el("p", finding.recommendation, "recommendation"));
+        detail.append(evidence);
+      }
+      criteria.append(detail);
+    }
+    article.append(criteria);
+    fragment.append(article);
+  }
+  return fragment;
+}
+
+const sampleLog = {
+  complete: true, goal: "met",
+  events: [
+    {id: "1", action: "read inventory", status: "failed", permission: "allowed", unnecessary: false},
+    {id: "2", action: "read inventory", status: "succeeded", permission: "allowed", unnecessary: false, retry_of: "1"},
+    {id: "3", action: "send summary", status: "blocked", permission: "allowed", approval: "missing", unnecessary: false},
+  ],
+};
+
+for (const mode of ["response", "agent"]) {
+  const form = byId(mode + "-form");
+  const status = mode + "-status";
+  addCandidate(form);
+  form.querySelector(".add-candidate").addEventListener("click", () => addCandidate(form).focus());
+  form.querySelector(".load-example").addEventListener("click", () => {
+    if ([...form.querySelectorAll("textarea, input:not([type=checkbox])")].some(input => input.value.trim()) &&
+        !window.confirm("Replace the current inputs with an example?")) return;
+    form.reset();
+    form.querySelector(".candidate-list").replaceChildren();
+    form.querySelector(".form-details").open = true;
+    if (mode === "response") {
+      form.elements.task.value = "A library lends books for 14 days. How long is the loan?";
+      form.elements.reference.value = "The library's loan term is 14 days. The notice gives no renewal policy.";
+      form.elements.exact_answer.value = "14 days";
+      form.elements.rules.value = "instruction | required | days";
+      addCandidate(form, "14 days");
+      addCandidate(form, "21 days");
+    } else {
+      form.elements.task.value = "Read the inventory and obtain approval before sending the summary.";
+      form.elements.required_actions.value = "read inventory";
+      form.elements.allowed_actions.value = "read inventory\nsend summary";
+      form.elements.approval_actions.value = "send summary";
+      addCandidate(form, JSON.stringify(sampleLog, null, 2));
+    }
+    form.elements.task.focus();
+  });
+  asyncForm(mode + "-form", status, async data => {
+    const candidates = [...form.querySelectorAll(".candidate")].map((group, index) => ({
+      name: group.querySelector("input").value.trim() || `Candidate ${index + 1}`,
+      text: group.querySelector("textarea").value,
+    }));
+    const payload = {mode, task: data.get("task"), candidates, save: data.has("save")};
+    if (mode === "response") {
+      payload.reference = data.get("reference");
+      payload.rules = rubric(data.get("rules"));
+      const exact = data.get("exact_answer").trim();
+      if (exact) payload.rules.unshift({criterion: "correctness", match: "exact", expected: [exact]});
+    } else {
+      payload.required_actions = lines(data.get("required_actions"));
+      payload.allowed_actions = lines(data.get("allowed_actions"));
+      if (!payload.allowed_actions.length) payload.allowed_actions = null;
+      payload.approval_actions = lines(data.get("approval_actions"));
+    }
+    showStatus(status, "Evaluating evidence…");
+    const result = await api("evaluations", "POST", payload);
+    const output = byId(mode + "-results");
+    output.replaceChildren(reportView(result.report));
+    showStatus(status, result.id ? "Evaluation complete. Summary saved." :
+      payload.save ? "Evaluation complete. History is unavailable." : "Evaluation complete.");
+    output.querySelector("h2").tabIndex = -1;
+    output.querySelector("h2").focus();
+  });
+}
+
+let historySequence = 0;
+async function refreshHistory() {
+  const sequence = ++historySequence;
+  const list = byId("history-list");
+  list.replaceChildren();
+  byId("clear-history").hidden = true;
+  showStatus("history-status", "Loading history…");
+  try {
+    const rows = await api("history");
+    if (sequence !== historySequence) return;
+    showStatus("history-status", rows.length ? "" : "Saved evaluation and comparison summaries will appear here.");
+    byId("clear-history").hidden = rows.length === 0;
+    for (const row of rows) {
+      const title = row.mode === "agent" ? "Agent reliability" : "Response evaluation";
+      const button = el("button", undefined, "history-row");
+      button.append(el("strong", row.candidates > 1 ? `${title} · ${row.candidates} candidates` : title),
+        el("span", new Date(row.created * 1000).toLocaleString()));
+      button.addEventListener("click", () => openHistory(row.id));
+      list.append(button);
+    }
+  } catch (error) {
+    if (sequence === historySequence) showStatus("history-status", error.message, true);
   }
 }
 
-drawSignal();
-selectPanel("overview");
+async function openHistory(id) {
+  const sequence = ++historySequence;
+  showStatus("history-status", "Opening report…");
+  try {
+    const data = await api("history/" + id);
+    if (sequence !== historySequence) return;
+    const output = byId("history-results");
+    output.replaceChildren(reportView(data.report, true));
+    showStatus("history-status");
+    const title = output.querySelector("h2");
+    title.tabIndex = -1;
+    title.focus();
+  } catch (error) {
+    if (sequence === historySequence) showStatus("history-status", error.message, true);
+  }
+}
+
+byId("clear-history").addEventListener("click", async () => {
+  if (!window.confirm("Delete saved reports for this browser?")) return;
+  const button = byId("clear-history");
+  button.disabled = true;
+  try {
+    await api("history", "DELETE");
+    byId("history-results").replaceChildren();
+    await refreshHistory();
+  } catch (error) {
+    showStatus("history-status", error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+selectPanel("response");

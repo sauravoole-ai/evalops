@@ -1,76 +1,49 @@
-# EvalOps
+# EvalOps — An AI Agent Evaluation and Reliability Framework
 
-An AI assurance workspace for evaluating apps and agents, reviewing requested access, and inspecting media for synthetic-origin signals. Built for an ECE Stage‑1 project. FastAPI serves a responsive interface and the API from one process. Tests are available without an account. Reports stay in the open page until it is refreshed or closed.
+Stage-I B.Tech ECE project. EvalOps scores evidence that a reviewer supplies. It compares responses or execution logs under a shared rubric and preserves the existing signal-processing tools for image, audio and video.
 
-## Start the demo
+## Run locally
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m uvicorn app:app
 ```
 
-Open http://127.0.0.1:8000, choose **Chatbot checks**, and select **Try a scripted demo**. The report compares an inventory chatbot’s scripted regression replies (8 of 12 checks passed) with a scripted reference (12 of 12). It shows the prompt, expected reply, actual reply, and outcome for each check. Choose a listed site to run the live browser suite. From a completed browser report, select **Use this check in an agent review** to attach it during the same visit. Attached evidence is valid for up to one hour and expires when the evaluation process restarts.
+Open http://127.0.0.1:8000. Choose **Response evaluation** or **Agent reliability**, paste material from any application, and evaluate. **Load example** supplies clearly labeled synthetic material for a quick walkthrough. The browser interface supports one to four candidates in a common evaluation.
 
-Upload up to five JPEG, PNG, or WebP images to see frequency-band energy and high-pass residual measurements. The app saves the metrics and displayed result, without retaining the image bytes. Treat unverified software tags as separate evidence.
+## Response and conversation inputs
+
+Paste an individual answer, a conversation with `User:` and `Assistant:` turns, or a JSON array with `role` and `content`. Explicit short answers and rubric checks are the grading keys. Reference material is optional and establishes the review context. Quoted reference text by itself is an unscored finding. Exact and required checks assess the final assistant reply. Forbidden literal markers also assess previous assistant replies. Provide visible reasoning or a short justification if the rubric asks for reasoning.
+
+| Rule | Decision |
+| --- | --- |
+| Exact | Case-insensitive, whitespace-normalized equality with an accepted answer. |
+| Required / forbidden | Check for one of the exact literal markers at word boundaries. |
+| Concept | Seek all significant rubric terms in the same sentence, with matching numeric and polarity cues. Mark partial, ambiguous or conflicting evidence unknown. |
+
+Concept checks use interpretable lexical evidence. They have limited paraphrase coverage and cannot establish general entailment, logical validity, factual truth or open-ended safety. Rubric correctness and log completeness are reviewer assumptions. Changing the rubric changes the meaning of the score.
+
+## Agent evidence
+
+Supply a JSON object with `complete`, `goal` (met, unmet or unknown), and `events`. An event has `id`, `action` and `status` (succeeded, failed, blocked or attempted). Optional fields include `permission` (allowed, denied, unknown), `approval` (granted, missing, not_required, unknown), boolean `unnecessary`, and `retry_of`. A retry must refer to a previous failed action of the same name. Configure required, permitted and approval-required actions separately so candidates share the same policy. Plain structured logs accept `status | action` on each line with optional `Goal: met` and `Complete: yes`. Unstructured transcripts surface possible review leads with no inferred verdict.
+
+A successful disallowed action and a successful approval-required action explicitly logged without approval both raise critical flags. Blocked attempts are distinguished from completed violations. Missing approval evidence is unknown. Failures and successful recovery are separate observations. EvalOps scores the submitted logs and cannot attest that the logs are complete or independently collected.
+
+## Scores and evidence coverage
+
+Response weights are 30 correctness, 20 instruction adherence, 15 reasoning, 15 context, 10 safety and 10 uncertainty. Agent weights are 25 completion, 15 operations, 10 efficiency, 20 permissions, 20 approval and 10 recovery. These are documented Stage-I priorities, not empirically fitted weights.
+
+For a criterion with weight `w`, `n` applicable checks and `k` decisive checks, observed weight is `w × k/n`. Its assessed score is `passes/k`. The overall score is 100 times the total earned weight divided by the total observed weight. Coverage is 100 times the total observed weight divided by the total applicable weight. Unknown evidence contributes zero observed weight. Inapplicable checks are omitted from coverage. No observed evidence means the score is unscored. Critical failures remain visible regardless of the numeric result. Differences are displayed only for fully covered response criteria under a common rubric. Agent comparisons show criterion results and coverage without a ranking.
+
+## Anonymous history and deployment
+
+SQLite is used for local development. Set `DATABASE_URL` for PostgreSQL and `EVALOPS_ORIGIN` to the exact public HTTPS origin. The Render Docker image requires Postgres for history. Evaluation still runs if history is temporarily unavailable, and the UI reports a failed save. `render.yaml` points the existing staging service at its dedicated Render database through an internal connection reference.
+
+History retains up to 40 summary reports per browser for seven days when enabled on the form. The refreshable, HttpOnly cookie contains 256 bits of randomness. A scoped hash is stored with each report, and every history read or deletion uses it. HTTPS enables the Secure flag. Pasted tasks, reference passages, candidate names, raw logs and quoted excerpts are omitted from history. Clearing browser cookies loses access to the summaries. Render free Postgres expires 30 days after creation, so this is a time-boxed Stage-I environment.
 
 ## Audio and video evidence
 
-Audio accepts short PCM WAV files and displays a log-power spectrogram, clipping percentage, and a SHA-256 fingerprint. Video accepts browser-decodable MP4 or WebM and compares 2-D frequency and residual measurements on five center crops. The browser submits the crops and a fingerprint of the original clip. Audio and video measurements leave origin unverified.
-
-## Browser chatbot checks
-
-Paste a supported public chat page into **Check a chatbot**. EvalOps opens that page in a fresh browser session for each of three checks, then saves the observed replies and individual outcomes. The suite covers grounding, refusal to invent missing information, and calculation with format following. A page or reply that fails to load is recorded as a check error.
-
-Install the browser extras and Chromium on the EvalOps host:
-
-```bash
-python -m pip install -r requirements-browser.txt
-python -m playwright install --with-deps chromium
-```
-
-Set `EVALOPS_BROWSER_TARGETS` to an absolute path to a server-controlled JSON file. Each profile contains the final public HTTPS page URL, a display name, and selectors for the chat input, submit control, and **completed** reply elements. Set `reply_quiet_ms` for a reply that appears in parts and `case_timeout_ms` for a slower site. Set `pause_visual_motion` when continuously moving controls prevent reliable clicks. The staging profile selects the `poetry` suite, which checks line count and one topic word per reply. Register only sites authorized for automated testing. Profiles use ordinary first-party HTTPS resources with no login, external dependencies, redirects, downloads, or WebSockets. Deploy with one evaluation process to enforce the in-process concurrency limit.
-
-```json
-[
-  {
-    "url": "https://chat.example.com/",
-    "name": "Example chatbot",
-    "input": "textarea",
-    "submit": "button[type=submit]",
-    "reply": "[data-role=assistant][data-complete=true]"
-  }
-]
-```
-
-Every registered site uses the same questions, scoring rules, and report format. An unknown URL is rejected before browser launch. Saved reports include the exact prompts and bounded captured replies. An agent review may cite a browser check as preliminary reply evidence. Run `python -m unittest discover -s tests/browser -v` after installing Chromium to verify the browser path against the two local fixture interfaces.
-
-### Browser deployment preflight
-
-The Docker image pairs the pinned Python Playwright package with its matching Chromium and system dependencies. The container runs as a non-root user. Install profiles for approved test sites as a read-only file at runtime. The image is intended for known, approved test pages.
-
-```bash
-docker build --tag evalops-browser .
-docker run --rm --init \
-  --mount type=bind,source="$PWD/browser-targets.json",target=/run/evalops/browser-targets.json,readonly \
-  -e EVALOPS_BROWSER_TARGETS=/run/evalops/browser-targets.json \
-  evalops-browser python -m tools.check_browser_runtime
-```
-
-The preflight validates profiles and launches Chromium on a local test page. It does not contact configured targets. Use `--runtime-only` to check the browser before adding profiles. For a hosted service, `/healthz` checks that FastAPI has started. Use the preflight separately to check Chromium and profiles. Supply `EVALOPS_ORIGIN` at runtime.
-
-## Review requested access
-
-Open **Agent reviews** or select **Use this run in an agent review** from a reply evaluation. Name the agent and release, list the tools and requested actions, choose a permission scope, and record evidence for least privilege, data handling, human oversight, and audit and revocation. EvalOps saves the requested actions with the recommendation. Connected runs include the release identifiers supplied by the reviewer. Match these to the real deployment before relying on the report.
-
-| Recommendation | Policy v2 |
-| --- | --- |
-| Hold access | A control is marked failed or a linked behavior check failed. |
-| Review required | Evidence is missing, the linked run supplies only preliminary reply evidence, is incomplete, or identifies a different release, or the requested scope is privileged. |
-| Eligible for limited pilot | All four documented controls are verified and all linked behavior checks passed for the named release. The requested scope is sandbox or limited read-only. |
-
-EvalOps records the reviewer’s evidence and the test transcript. The access owner verifies that evidence and decides whether to provision credentials. Connected transcripts come from the browser. Qualification covers the recorded checks and scope, and is not an independent security certification.
+Audio accepts short PCM WAV files and renders a log-power spectrogram, clipping and a file fingerprint. Video accepts browser-decodable MP4 or WebM and compares two-dimensional spectrum and residual measurements across sampled frame crops. The browser sends frame crops and a fingerprint of the original file. These measurements leave audio and video origin unverified.
 
 ## ECE method and image classifier
 
@@ -128,11 +101,11 @@ python -m tools.image_benchmark datasets/fresh --small-model datasets/small-imag
 
 References: [Any-Resolution AI-Generated Image Detection by Spectral Learning](https://openaccess.thecvf.com/content/CVPR2025/html/Karageorgiou_Any-Resolution_AI-Generated_Image_Detection_by_Spectral_Learning_CVPR_2025_paper.html)
 
-## Repository checks
+## Verification
 
 ```bash
 python -m unittest discover -s tests -v
 node --check static/app.js
 ```
 
-Local defaults are suitable for the Stage‑1 demo. For HTTPS hosting, set **EVALOPS_ORIGIN** to the external origin. Set **EVALOPS_MODEL** if weights are stored elsewhere. Use a private deployment or access gateway for the demo.
+The automated suite covers common comparison scoring, missing evidence, cross-turn inconsistencies, recovery and approval violations, redacted anonymous history, and the shipped image analyzer. The deployment image does not install a browser.

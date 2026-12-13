@@ -18,24 +18,9 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests -v
       - run: node --check static/app.js
-  browser:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker build --tag evalops-browser-ci .
-      - run: docker run --rm --init evalops-browser-ci python -m tools.check_browser_runtime --runtime-only
-      - name: Verify browser checks inside the deployment image
+      - run: docker build --tag evalops-ci .
+      - name: Verify container startup
         run: |
-          docker run --rm --init --mount "type=bind,source=$PWD/tests,target=/app/tests,readonly" \
-            evalops-browser-ci python -m unittest discover -s tests/browser -v
-      - name: Verify HTTP startup
-        run: |
-          docker run --detach --init --name evalops-health-ci \
-            --publish 127.0.0.1:18080:10000 evalops-browser-ci
-          trap 'docker rm -f evalops-health-ci >/dev/null 2>&1 || true' EXIT
-          if ! curl --fail --silent --show-error --max-time 3 --retry 12 --retry-all-errors --retry-delay 1 \
-            http://127.0.0.1:18080/healthz; then
-            docker logs evalops-health-ci
-            exit 1
-          fi
+          docker run --detach --name evalops-ci --publish 127.0.0.1:18080:10000 evalops-ci
+          trap 'docker rm -f evalops-ci >/dev/null 2>&1 || true' EXIT
+          curl --fail --silent --show-error --max-time 3 --retry 12 --retry-all-errors --retry-delay 1 http://127.0.0.1:18080/healthz

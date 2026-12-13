@@ -1,25 +1,21 @@
 import hashlib
-import importlib.util
 import logging
 import os
-import secrets
-from contextlib import asynccontextmanager
+from asyncio import CancelledError, Semaphore, create_task, sleep
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
-from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from itsdangerous import BadData, URLSafeTimedSerializer
 from PIL import Image
-from pydantic import BaseModel, Field, HttpUrl, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
-from access_review import AccessReview, CONTROLS, recommend
-from browser_checks import BROWSER_SLOT, check_site, load_targets, website
+from evaluation import EvaluationRequest, evaluate
+from history import COOKIE, STORE_ERRORS, TTL, History, new_token, valid_token
 from imaging import analyze_with_dimensions, classify
 from media import inspect_audio, inspect_video_frames
-from reliability import evaluate
 
 ROOT = Path(__file__).resolve().parent
 BASELINE_MODEL = ROOT / "models" / "tiny-genimage-baseline.json"
@@ -29,12 +25,44 @@ ORIGIN = os.getenv("EVALOPS_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 
 
+async def maintain_history(app):
+    while True:
+        await sleep(3600 if app.state.history_ready else 30)
+        try:
+            if not app.state.history_ready:
+                await run_in_threadpool(app.state.history.prepare)
+            await run_in_threadpool(app.state.history.purge)
+        except STORE_ERRORS:
+            logging.getLogger(__name__).warning("History maintenance is temporarily unavailable")
+        else:
+            app.state.history_ready = True
+
+
 @asynccontextmanager
 async def lifespan(_app):
-    _app.state.browser_targets = load_targets(os.getenv("EVALOPS_BROWSER_TARGETS"))
-    _app.state.review_evidence = URLSafeTimedSerializer(secrets.token_bytes(32), salt="browser-review")
-    yield
-
+    database_url = os.getenv("DATABASE_URL")
+    path = Path(os.getenv("EVALOPS_DB_PATH", ROOT / "data" / "history.sqlite3"))
+    enabled = bool(database_url) or os.getenv("EVALOPS_REQUIRE_POSTGRES") != "1"
+    _app.state.history = History(database_url, path) if enabled else None
+    _app.state.history_ready = False
+    _app.state.media_slots = Semaphore(2)
+    cleanup = None
+    if _app.state.history:
+        try:
+            await run_in_threadpool(_app.state.history.prepare)
+            await run_in_threadpool(_app.state.history.purge)
+        except STORE_ERRORS:
+            logging.getLogger(__name__).warning("Could not initialize evaluation history")
+        else:
+            _app.state.history_ready = True
+        cleanup = create_task(maintain_history(_app))
+    try:
+        yield
+    finally:
+        if cleanup:
+            cleanup.cancel()
+            with suppress(CancelledError):
+                await cleanup
 
 app = FastAPI(title="EvalOps", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
@@ -49,7 +77,14 @@ def health():
 async def browser_headers(request: Request, call_next):
     if request.method not in {"GET", "HEAD", "OPTIONS"} and request.headers.get("origin") != ORIGIN:
         return JSONResponse({"detail": "This request must come from the EvalOps site."}, status_code=403)
-    response = await call_next(request)
+    if request.method == "POST" and request.url.path in {"/api/image", "/api/audio", "/api/video"}:
+        slots = request.app.state.media_slots
+        if slots.locked():
+            return JSONResponse({"detail": "Media analysis is busy. Try again shortly."}, status_code=429)
+        async with slots:
+            response = await call_next(request)
+    else:
+        response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = (
@@ -59,14 +94,6 @@ async def browser_headers(request: Request, call_next):
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
     return response
-
-
-class Evaluation(BaseModel):
-    target: Literal["baseline", "regression"]
-
-
-class BrowserRun(BaseModel):
-    url: HttpUrl
 
 
 class VideoFrame(BaseModel):
@@ -90,76 +117,78 @@ async def read_upload(request, limit):
     return bytes(data)
 
 
+def history_cookie(response, token):
+    response.set_cookie(COOKIE, token, max_age=TTL, httponly=True,
+                        secure=ORIGIN.startswith("https://"), samesite="strict", path="/")
+    response.headers["Cache-Control"] = "no-store"
+
+
 @app.get("/")
-def index():
-    return FileResponse(ROOT / "static" / "index.html")
+def index(request: Request):
+    response = FileResponse(ROOT / "static" / "index.html")
+    if request.app.state.history_ready and not valid_token(request.cookies.get(COOKIE)):
+        history_cookie(response, new_token())
+    return response
 
 
-@app.post("/api/reviews", status_code=201)
-def run_access_review(payload: AccessReview, request: Request):
-    for key, label in CONTROLS.items():
-        control = getattr(payload, key)
-        if control.state != "unknown" and not control.evidence:
-            raise HTTPException(422, f"Describe the evidence for {label.lower()}.")
-
-    evidence = None
-    if payload.evidence_token:
-        try:
-            evidence = request.app.state.review_evidence.loads(payload.evidence_token, max_age=3600)
-        except BadData as error:
-            raise HTTPException(422, "Run a new browser check to attach fresh evidence.") from error
-    return recommend(payload, evidence)
-
-
-@app.post("/api/evaluate")
-async def run_agent(payload: Evaluation):
-    result = await evaluate(payload.target)
-    if payload.target == "regression":
-        reference = await evaluate("baseline")
-        previous = {case["title"]: case["outcome"] for case in reference["cases"]}
-        result["comparison"] = {
-            "reference_passed": reference["passed"],
-            "regressions": [case["title"] for case in result["cases"]
-                            if previous[case["title"]] == "Pass" and case["outcome"] != "Pass"],
-        }
-    return result
-
-
-@app.get("/api/browser-sites")
-def browser_sites(request: Request):
-    return [
-        {"name": target.name, "url": url}
-        for url, target in request.app.state.browser_targets.items()
-    ]
-
-
-@app.post("/api/evaluate/browser", status_code=201)
-async def run_browser(payload: BrowserRun, request: Request):
+@app.post("/api/evaluations")
+async def run_evaluation(request: Request, response: Response):
+    data = await read_upload(request, 160_000)
     try:
-        target = request.app.state.browser_targets.get(website(payload.url))
+        payload = EvaluationRequest.model_validate_json(data)
+        report = await run_in_threadpool(evaluate, payload)
+    except ValidationError as error:
+        first = error.errors(include_input=False, include_context=False, include_url=False)[0]
+        field = " → ".join(map(str, first["loc"]))
+        raise HTTPException(422, f"{field + ': ' if field else ''}{first['msg']}") from error
     except ValueError as error:
-        raise HTTPException(422, str(error))
-    if not request.app.state.browser_targets:
-        raise HTTPException(422, "This deployment has no chat sites enabled for automatic checks.")
-    if target is None:
-        raise HTTPException(422, "Choose a supported chat site below and try again.")
-    if importlib.util.find_spec("playwright") is None:
-        raise HTTPException(503, "Browser checking is unavailable on this deployment.")
-    if BROWSER_SLOT.locked():
-        raise HTTPException(429, "Another browser check is running. Try again shortly.")
-    async with BROWSER_SLOT:
+        raise HTTPException(422, str(error)) from error
+    store = request.app.state.history if request.app.state.history_ready else None
+    result = {"report": report, "id": None, "history_available": store is not None}
+    if payload.save and store:
+        token = valid_token(request.cookies.get(COOKIE)) or new_token()
         try:
-            result = await check_site(target)
-        except Exception as error:
-            logging.getLogger(__name__).exception("Unable to start the evaluation browser")
-            raise HTTPException(503, "The evaluation browser is unavailable. Try again shortly.") from error
-    if result["completed"]:
-        evidence = {
-            "system": result["system"], "release": result["release"],
-            "outcomes": [case["outcome"] for case in result["cases"]],
-        }
-        result["evidence_token"] = request.app.state.review_evidence.dumps(evidence)
+            result["id"] = await run_in_threadpool(store.save, token, report)
+        except STORE_ERRORS:
+            result["history_available"] = False
+            logging.getLogger(__name__).warning("Could not save evaluation history")
+        else:
+            history_cookie(response, token)
     return result
+
+
+def history_operation(request, operation, *args):
+    store = request.app.state.history
+    if not request.app.state.history_ready:
+        raise HTTPException(503, "History storage is currently unavailable.")
+    try:
+        return getattr(store, operation)(*args)
+    except STORE_ERRORS as error:
+        raise HTTPException(503, "History storage is temporarily unavailable.") from error
+
+
+@app.get("/api/history")
+def history_list(request: Request):
+    if not request.app.state.history_ready:
+        raise HTTPException(503, "History storage is currently unavailable.")
+    token = valid_token(request.cookies.get(COOKIE))
+    return history_operation(request, "list", token) if token else []
+
+
+@app.get("/api/history/{report_id}")
+def history_detail(report_id: str, request: Request):
+    token = valid_token(request.cookies.get(COOKIE))
+    found = history_operation(request, "get", token, report_id) if token and len(report_id) == 32 else None
+    if not found:
+        raise HTTPException(404, "Report not found.")
+    return found
+
+
+@app.delete("/api/history", status_code=204)
+def history_clear(request: Request):
+    if token := valid_token(request.cookies.get(COOKIE)):
+        history_operation(request, "clear", token)
+    return Response(status_code=204)
 
 
 @app.post("/api/image")

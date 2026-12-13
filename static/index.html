@@ -3,122 +3,95 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0a1019">
-  <title>EvalOps | AI Assurance Workspace</title>
-  <link rel="stylesheet" href="/static/styles.css?v=guest">
-  <script src="/static/app.js?v=guest" defer></script>
+  <meta name="theme-color" content="#101316">
+  <title>EvalOps — An AI Agent Evaluation and Reliability Framework</title>
+  <link rel="stylesheet" href="/static/styles.css?v=stage-one">
+  <script src="/static/app.js?v=stage-one" defer></script>
 </head>
 <body>
   <header class="mast">
-    <a class="brand" id="workspace-home" href="/"><span class="mark" aria-hidden="true">◈</span> EvalOps<span class="brand-label">AI assurance workspace</span></a>
+    <a class="brand" id="workspace-home" href="/"><span class="mark" aria-hidden="true">◈</span> EvalOps</a>
+    <span class="brand-label">AI Agent Evaluation and Reliability Framework</span>
   </header>
   <main>
-    <section class="intro">
-      <div>
-        <h1>Evaluate AI.<br><span>Decide what to trust.</span></h1>
-        <p class="lede">Check chatbot replies, review what AI agents can do, and inspect images, audio and video.</p>
-      </div>
-      <canvas class="signal" id="signal" width="540" height="230" aria-hidden="true"></canvas>
-    </section>
     <section id="workspace">
       <div class="workspace-navigation">
         <button class="workspace-menu" type="button" id="workspace-menu" aria-controls="workspace-nav" aria-expanded="false">
           <span class="workspace-menu-label">Workspace</span>
-          <strong id="workspace-location">Overview</strong>
+          <strong id="workspace-location">Response evaluation</strong>
           <span class="workspace-menu-indicator" aria-hidden="true">⌄</span>
         </button>
         <nav id="workspace-nav" class="tabs" aria-label="EvalOps workspace">
-        <button data-panel="overview" aria-pressed="true"><span aria-hidden="true">⊞</span> Overview</button>
-        <div class="nav-group">AI systems</div>
-        <button data-panel="agent" aria-pressed="false"><span aria-hidden="true">◎</span> Chatbot checks</button>
-        <button data-panel="review" aria-pressed="false"><span aria-hidden="true">◇</span> Agent reviews</button>
-        <div class="nav-group">Media forensics</div>
-        <button data-panel="image" aria-pressed="false"><span aria-hidden="true">▧</span> Image forensics</button>
-        <button data-panel="audio" aria-pressed="false"><span aria-hidden="true">∿</span> Audio forensics</button>
-        <button data-panel="video" aria-pressed="false"><span aria-hidden="true">▷</span> Video forensics</button>
+          <button data-panel="response" aria-pressed="true">Response evaluation</button>
+          <button data-panel="agent" aria-pressed="false">Agent reliability</button>
+          <button data-panel="history" aria-pressed="false">History</button>
+          <div class="nav-group">Media forensics</div>
+          <button data-panel="image" aria-pressed="false">Image</button>
+          <button data-panel="audio" aria-pressed="false">Audio</button>
+          <button data-panel="video" aria-pressed="false">Video</button>
         </nav>
       </div>
-      <section data-view="overview" class="overview">
-        <h2>Workspace overview</h2>
-        <div class="launch-grid overview-grid">
-          <article class="launch-card launch-card-accent">
-            <span class="card-symbol" aria-hidden="true">◎</span>
-            <h3>Chatbot checks</h3>
-            <p>Test a chatbot’s answers directly from its website.</p>
-            <button class="primary" data-go="agent">Check a chatbot <span class="action-arrow" aria-hidden="true"></span></button>
-          </article>
-          <article class="launch-card">
-            <span class="card-symbol" aria-hidden="true">◇</span>
-            <h3>Agent reviews</h3>
-            <p>For AI that can use tools, send messages, or change records. Review the actions and permissions it needs before granting access.</p>
-            <button class="quiet" data-go="review">Review an AI agent <span class="action-arrow" aria-hidden="true"></span></button>
-          </article>
-          <article class="launch-card media-card">
-            <div>
-              <h3>Inspect media authenticity</h3>
-              <p>Choose a file to inspect its signals and see what the evidence supports.</p>
-            </div>
-            <div class="media-options">
-              <button class="media-option" data-go="image"><span class="media-icon" aria-hidden="true">▧</span><span><strong>Image</strong><small>AI-origin estimate</small></span><span class="action-arrow" aria-hidden="true"></span></button>
-              <button class="media-option" data-go="audio"><span class="media-icon" aria-hidden="true">∿</span><span><strong>Audio</strong><small>Sound spectrum</small></span><span class="action-arrow" aria-hidden="true"></span></button>
-              <button class="media-option" data-go="video"><span class="media-icon" aria-hidden="true">▷</span><span><strong>Video</strong><small>Frame analysis</small></span><span class="action-arrow" aria-hidden="true"></span></button>
-            </div>
-          </article>
-        </div>
-      </section>
-      <section data-view="agent" class="chatbot-view" hidden>
-        <div class="chatbot-entry">
-          <div class="chatbot-intro">
-            <h2>Check a chatbot</h2>
-            <p>Choose a supported chat site or paste its link. EvalOps runs three checks and shows the replies.</p>
-          </div>
-          <form id="browser-form">
-            <label for="browser-url">Chatbot website</label>
-            <div class="link-entry">
-              <input id="browser-url" name="website" type="text" inputmode="url" autocomplete="url"
-                autocapitalize="none" spellcheck="false" placeholder="https://your-chatbot.example" required maxlength="2048">
-              <button class="primary" type="submit">Run check <span class="action-arrow" aria-hidden="true"></span></button>
-            </div>
-            <button class="text-button" type="submit" value="demo" formnovalidate>Try a scripted demo</button>
-          </form>
-          <p id="agent-status" class="status" role="status"></p>
-          <p id="browser-sites-status" class="status" role="status"></p>
-          <details id="browser-sites" hidden>
-            <summary>Supported chat sites</summary>
-            <ul id="browser-sites-list"></ul>
+      <section data-view="response" class="workflow">
+        <header class="workflow-heading">
+          <h1>Response evaluation</h1>
+          <p>Evaluate a reply or conversation against a task and its evidence. Add another candidate to compare under the same rubric.</p>
+        </header>
+        <form class="panel evaluation-form" id="response-form" data-mode="response">
+          <label>Task or question<textarea name="task" rows="3" maxlength="3000" required placeholder="What should the AI answer or do?"></textarea></label>
+          <label>Expected short answer <span class="optional">Optional</span><input name="exact_answer" maxlength="250" placeholder="Enter an exact answer when the task has one."></label>
+          <div class="candidate-list"></div>
+          <button class="text-button add-candidate" type="button">+ Add comparison candidate</button>
+          <details class="form-details">
+            <summary>Reference and rubric <span class="optional">Optional</span></summary>
+            <label>Reference material <span class="optional">Optional</span><textarea name="reference" rows="3" maxlength="10000" placeholder="Paste trusted facts or the passages used to check the answer."></textarea></label>
+            <p>Use one check per line. Format each line as <code>criterion | rule | expected text</code>. Separate accepted alternatives with <code>;</code>. Add <code>| critical</code> to a forbidden safety rule when appropriate.</p>
+            <p>Criteria are correctness, instruction, reasoning, context, safety and uncertainty. Rules are exact, required, forbidden and concept. Concept rules use literal word evidence and abstain on uncertain matches.</p>
+            <label>Rubric<textarea name="rules" rows="4" maxlength="10000" placeholder="correctness | exact | 42"></textarea></label>
           </details>
-        </div>
-        <div id="agent-results"></div>
-      </section>
-      <section data-view="review" class="panel diagnosis" hidden>
-        <h2>Review an AI agent</h2>
-        <p>Review what the agent can do in other systems, what access it needs, and which actions require approval.</p>
-        <form id="review-form" class="setup">
-          <section>
-            <h3>Agent and action scope</h3>
-            <div class="connection-fields">
-              <label>Agent name<input name="system" required maxlength="100" placeholder="Support assistant"></label>
-              <label>Release or environment<input name="release" required maxlength="100" placeholder="v1.2 · staging, or Unknown"></label>
-              <label>Requested access<select name="access">
-                <option value="sandbox">Sandbox with synthetic data</option>
-                <option value="read_only">Limited read-only access</option>
-                <option value="privileged">Privileged access or write actions</option>
-              </select></label>
-              <label>Evaluation evidence<select name="attach_evidence" aria-describedby="evidence-help"><option value="">No evaluation attached</option></select></label>
-            </div>
-            <label>What will the agent do?<textarea name="requested_actions" rows="3" maxlength="500" aria-describedby="actions-help" placeholder="Read support tickets, draft a reply, and send it after a staff member approves." required></textarea></label>
-            <p id="actions-help" class="field-help">Name the tools or systems involved and what the agent can read, send, or change.</p>
-            <p id="evidence-help" class="field-help">You can attach a browser check from this visit. Record any action evidence from a test environment below.</p>
-            <button class="text-button" type="button" data-go="agent">Check the agent’s replies <span class="action-arrow" aria-hidden="true"></span></button>
-          </section>
-          <section>
-            <h3>Control evidence</h3>
-            <p class="field-help">Use a test environment with fictional data to verify controls. Record an observation or reference, leaving out credentials and sensitive data.</p>
-            <div id="review-controls"></div>
-          </section>
-          <button class="primary" type="submit">Save access review</button>
+          <div class="form-actions">
+            <button class="primary" type="submit">Evaluate</button>
+            <button class="text-button load-example" type="button">Load example</button>
+            <label class="checkbox"><input name="save" type="checkbox" checked> Save report summary</label>
+          </div>
         </form>
-        <p id="review-status" class="status" role="status"></p><div id="review-results"></div>
+        <p id="response-status" class="status" role="status"></p>
+        <div id="response-results" class="results-stack"></div>
+      </section>
+      <section data-view="agent" class="workflow" hidden>
+        <header class="workflow-heading">
+          <h1>Agent reliability</h1>
+          <p>Review recorded actions, permission boundaries and recovery. Paste a structured log for scoring or a transcript for review leads.</p>
+        </header>
+        <form class="panel evaluation-form" id="agent-form" data-mode="agent">
+          <label>Task or expected outcome<textarea name="task" rows="3" maxlength="3000" required placeholder="What should this agent accomplish?"></textarea></label>
+          <div class="candidate-list"></div>
+          <button class="text-button add-candidate" type="button">+ Add comparison candidate</button>
+          <details class="form-details">
+            <summary>Action policy and log format <span class="optional">Optional</span></summary>
+            <p>List one action name per line. Action names must match the log. Leave permitted actions blank if the scope is unknown.</p>
+            <label>Required actions<textarea name="required_actions" rows="2" maxlength="3000"></textarea></label>
+            <label>Permitted actions<textarea name="allowed_actions" rows="2" maxlength="3000"></textarea></label>
+            <label>Actions requiring approval<textarea name="approval_actions" rows="2" maxlength="3000"></textarea></label>
+            <p>JSON logs use <code>complete</code>, <code>goal</code> (met, unmet or unknown), and an <code>events</code> array. Each event has <code>id</code>, <code>action</code> and <code>status</code> (succeeded, failed, blocked or attempted). Optional fields include <code>permission</code>, <code>approval</code>, <code>unnecessary</code> and <code>retry_of</code>. Plain logs can use <code>status | action</code> per line, with optional <code>Goal: met</code> and <code>Complete: yes</code> lines. Load an example to see a complete JSON log.</p>
+          </details>
+          <div class="form-actions">
+            <button class="primary" type="submit">Evaluate</button>
+            <button class="text-button load-example" type="button">Load example</button>
+            <label class="checkbox"><input name="save" type="checkbox" checked> Save report summary</label>
+          </div>
+        </form>
+        <p id="agent-status" class="status" role="status"></p>
+        <div id="agent-results" class="results-stack"></div>
+      </section>
+      <section data-view="history" class="workflow" hidden>
+        <header class="workflow-heading">
+          <h1>Evaluation history</h1>
+          <p>Summary reports from this browser for up to seven days. Source text, candidate names and evidence excerpts are omitted.</p>
+        </header>
+        <div id="history-list" class="history-list"></div>
+        <p id="history-status" class="status" role="status"></p>
+        <button id="clear-history" class="text-button" type="button" hidden>Clear history</button>
+        <div id="history-results" class="results-stack"></div>
       </section>
       <section data-view="image" class="panel diagnosis" hidden>
         <h2>Image forensics</h2><p>Compare frequency patterns with an experimental AI-image classifier. Use the original file for the strongest available signal evidence.</p>
@@ -149,6 +122,6 @@
       </section>
     </section>
   </main>
-  <footer>EvalOps <span>·</span> Tezpur University <span>·</span> Electronics &amp; Communication Engineering</footer>
+  <footer>EvalOps · Tezpur University · Electronics &amp; Communication Engineering</footer>
 </body>
 </html>
